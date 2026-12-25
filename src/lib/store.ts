@@ -83,17 +83,6 @@ async function withRetry<T = Record<string, unknown>>(op: () => PromiseLike<unkn
 }
 
 /**
- * Oudere databases kennen de kolom `client_id` op study_sessions nog niet.
- * Dan vallen we terug op een gewone insert (zonder idempotentie).
- */
-function needsClientIdFallback(error: QueryError | null): boolean {
-  if (!error) return false;
-  const code = error.code ?? '';
-  if (code === 'PGRST204' || code === '42703' || code === '42P10') return true;
-  return `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes('client_id');
-}
-
-/**
  * Ontbreekt een kolom nog op de database? Dan meldt PostgREST dat met een
  * schema-fout. De aanroeper kan dan opnieuw proberen zonder die kolom.
  */
@@ -282,18 +271,30 @@ export function useWordStore() {
       .upsert({ ...row, client_id: pending.clientId }, { onConflict: 'user_id,client_id' })
       .select()
       .maybeSingle());
+    const insert = (row: typeof base & Partial<typeof meta>) => withRetry(() => supabase
+      .from('study_sessions')
+      .insert(row)
+      .select()
+      .maybeSingle());
 
-    let res = await upsert({ ...base, ...meta });
-    // Kent de database de soort les nog niet, dan is een kalere rij beter dan geen.
-    const withoutKind = needsColumnFallback(res.error, 'kind', 'construction', 'completed');
-    if (withoutKind) res = await upsert(base);
-
-    if (res.error && needsClientIdFallback(res.error)) {
-      res = await withRetry(() => supabase
-        .from('study_sessions')
-        .insert(base)
-        .select()
-        .maybeSingle());
+    // Een database kan achterlopen met `client_id`, met de soort les, of met
+    // allebei. Een schemafout noemt maar één kolom, dus proberen we van volledig
+    // naar kaal: een rij zonder soort is het laatste redmiddel, want op een ander
+    // toestel telt die als afgemaakte woordles.
+    const behind = (error: QueryError | null) => error?.code === '42P10'
+      || needsColumnFallback(error, 'client_id', 'kind', 'construction', 'completed');
+    const attempts = [
+      { send: () => upsert({ ...base, ...meta }), withKind: true },
+      { send: () => upsert(base), withKind: false },
+      { send: () => insert({ ...base, ...meta }), withKind: true },
+      { send: () => insert(base), withKind: false },
+    ];
+    let res = await attempts[0].send();
+    let savedKind = true;
+    for (const { send, withKind } of attempts.slice(1)) {
+      if (!behind(res.error)) break;
+      res = await send();
+      savedKind = withKind;
     }
 
     if (res.error) {
@@ -304,7 +305,7 @@ export function useWordStore() {
     unqueuePendingSession(uid, pending.clientId);
     if (!res.data) return null;
     const row = res.data as { id: string };
-    if (withoutKind) rememberSessionMeta(uid, row.id, meta);
+    if (!savedKind) rememberSessionMeta(uid, row.id, meta);
     return { ...dbToSession({ ...row, user_id: uid }), ...meta };
   }, []);
 

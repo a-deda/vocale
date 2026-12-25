@@ -300,23 +300,44 @@ describe('sessies opslaan', () => {
     expect(typeof write.payload.client_id).toBe('string');
   });
 
-  it('valt terug op een gewone insert als de database client_id nog niet kent', async () => {
-    H.setHandler((call) => {
-      if (call.table === 'study_sessions' && call.op === 'upsert') {
-        return { data: null, error: { message: "Could not find the 'client_id' column", code: 'PGRST204' } };
-      }
-      return defaultHandler(call);
-    });
+  /** Een database waarin deze kolommen van study_sessions nog ontbreken. */
+  const lacking = (...columns: string[]) => (call: Call): Result => {
+    const missing = call.table === 'study_sessions' && call.op !== 'select'
+      ? columns.find(c => c in call.payload)
+      : undefined;
+    return missing
+      ? { data: null, error: { message: `Could not find the '${missing}' column`, code: 'PGRST204' } }
+      : defaultHandler(call);
+  };
+  const lastSessionWrite = () => H.calls.filter(c => c.table === 'study_sessions' && c.op !== 'select').at(-1)!;
+
+  it('bewaart de soort les ook als de database alleen client_id nog niet kent', async () => {
+    H.setHandler(lacking('client_id'));
     const { result } = await renderStore();
 
-    await act(async () => { await result.current.addSession(lesson); });
+    await act(async () => {
+      await result.current.addSession({ ...lesson, kind: 'grammar', construction: 'ci_ne', completed: false });
+    });
 
-    const sessionWrites = H.calls.filter(c => c.table === 'study_sessions' && c.op !== 'select');
-    // Eerst zonder de soort les, dan zonder client_id.
-    expect(sessionWrites.map(w => w.op)).toEqual(['upsert', 'upsert', 'insert']);
-    expect(sessionWrites.at(-1)!.payload).not.toHaveProperty('client_id');
+    expect(lastSessionWrite().op).toBe('insert');
+    expect(lastSessionWrite().payload).not.toHaveProperty('client_id');
+    expect(lastSessionWrite().payload).toMatchObject({ kind: 'grammar', construction: 'ci_ne', completed: false });
+    expect(localStorage.getItem('vocale.sessionMeta.user-1')).toBeNull();
     expect(localStorage.getItem('vocale.pendingSessions.user-1')).toBeNull();
     expect(result.current.sessions).toHaveLength(1);
+  });
+
+  it('bewaart de les ook als de database geen van beide kent', async () => {
+    H.setHandler(lacking('client_id', 'kind'));
+    const { result } = await renderStore();
+
+    await act(async () => { await result.current.addSession({ ...lesson, kind: 'deep', construction: 'futuro' }); });
+
+    expect(lastSessionWrite().op).toBe('insert');
+    expect(lastSessionWrite().payload).not.toHaveProperty('kind');
+    expect(localStorage.getItem('vocale.sessionMeta.user-1')).toContain('futuro');
+    expect(localStorage.getItem('vocale.pendingSessions.user-1')).toBeNull();
+    expect(result.current.sessions[0]).toMatchObject({ kind: 'deep', construction: 'futuro' });
   });
 });
 
