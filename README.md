@@ -1,6 +1,14 @@
 # Vocale
 
-Woordenschat-leerapp gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
+Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
+
+- **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke tien dagen verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
+- **Elke week een weekles**: uitleg, vormen, zinnen bouwen, fouten vinden en zelf schrijven rond één constructie. Die heeft een eigen weekreeks.
+- **Twintig constructies**, van congiuntivo tot ci en ne, met uitleg en een vaste oefenbank. Wat je fout doet, komt eerder terug.
+- **Fouten uit je opgenomen lessen** (van [Aiuto](#7-lessen-uit-aiuto), of zelf ingevuld) worden oefeningen.
+- **Cijfers** over je reeks, aantallen per dag, tempo, in één keer goed, en wat er vastzit.
+
+De vormtaal staat in [DESIGN.md](DESIGN.md), het waarom in [PRODUCT.md](PRODUCT.md).
 
 ## Lokaal draaien
 
@@ -57,6 +65,12 @@ CREATE POLICY "Users can write own data" ON profiles       FOR ALL USING (auth.u
 CREATE POLICY "Users can write own data" ON study_sessions FOR ALL USING (auth.uid()::text = user_id);
 CREATE POLICY "Users can write own data" ON user_stats     FOR ALL USING (auth.uid()::text = user_id);
 ```
+
+### 3a. Grammatica toevoegen aan een bestaande database
+
+Plak `supabase/migrations/20261224000000_add_grammar.sql` in de **SQL Editor** en klik op **Run**. Dat maakt drie tabellen (`grammar_states`, `grammar_logs`, `grammar_items`) en voegt drie kolommen toe aan `study_sessions`. Je bestaande gegevens blijven zoals ze zijn, en het bestand mag vaker draaien.
+
+Doe je dit niet, dan werkt de app wel, maar staat je grammaticavoortgang alleen op dat ene toestel. Het menu meldt dat. Draai je de migratie later, dan gaat wat er lokaal staat alsnog naar de database.
 
 ### 3b. Grens op het aantal rijen per verzoek
 
@@ -128,3 +142,50 @@ npm run dev
 ```
 
 De app draait op [http://localhost:5173](http://localhost:5173).
+
+### 7. Lessen uit Aiuto
+
+Aiuto neemt gesprekken op en haalt de fouten eruit. Draait Aiuto in **hetzelfde Supabase-project** en log je in met **hetzelfde account**, dan leest Vocale de tabel `lessons` vanzelf mee. Vocale verandert er niets aan.
+
+Controleer eerst of dat zo is, in de SQL Editor van het project van Vocale:
+
+```sql
+SELECT to_regclass('public.lessons') AS lessen,
+       (SELECT string_agg(column_name, ', ' ORDER BY ordinal_position)
+          FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'review_logs') AS kolommen_review_logs;
+```
+
+- `lessen` is leeg: Aiuto draait in een ander project. Vocale zegt dat op het scherm Lessen, en je kunt fouten daar met de hand invullen.
+- `lessen` is gevuld: de koppeling werkt.
+
+> **Beide apps hebben een tabel `review_logs`, met andere kolommen.** In één project kan er maar één van bestaan. Staan er `mode` en `s_before` in, dan is het die van Vocale en kan het herhalen in Aiuto zijn beoordelingen niet opslaan. Staan er `rating` en `state_before` in, dan is het andersom. De lessen zelf hebben hier geen last van. Herhaal je woorden dus in één van de twee apps.
+
+### 8. AI (optioneel)
+
+Zonder AI werkt alles met de vaste oefenbank. Met AI krijg je verse oefeningen rond je eigen fouten en wordt een zelfgeschreven zin nagekeken. De functies staan in `api/ai` en draaien op Vercel. Zet daar onder **Settings → Environment Variables**:
+
+| Naam | Waarde |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | een sleutel uit de Claude Console |
+| `ALLOWED_EMAILS` | de e-mailadressen die de AI mogen gebruiken, met komma's ertussen |
+| `ANTHROPIC_MODEL` | optioneel, bijvoorbeeld een goedkoper model |
+
+Zet daarna een nieuwe versie live, want Vercel leest de waarden pas bij een deploy.
+
+`ALLOWED_EMAILS` is verplicht. Iedereen kan een account maken en deze code is openbaar, dus zonder die lijst zou een vreemde op jouw rekening oefeningen kunnen laten maken. Staat de lijst leeg, dan blijft de AI dicht.
+
+Zet nooit een sleutel in een variabele die met `VITE_` begint: die komt in de browser terecht.
+
+Wat er naar Anthropic gaat: de zin die je schrijft, en tot acht van je eigen fouten per aanvraag. Je account, e-mailadres en opnames gaan niet mee, maar wat je in een zin zelf vertelt natuurlijk wel. Standaard gebruikt de app `claude-opus-5-6`, dat een bewaartermijn van dertig dagen vereist. Stel in de Console een maandlimiet in.
+
+Lokaal draait `npm run dev` zonder deze functies; het menu zegt dan dat de AI niet bereikbaar is. Met `vercel dev` draaien ze wel mee.
+
+## Controleren
+
+```bash
+npx vitest run                               # tests
+npx tsc --noEmit -p tsconfig.app.json        # types van de app
+npx tsc --noEmit -p api/tsconfig.json        # types van de AI-functies
+npm run build
+```

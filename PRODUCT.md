@@ -6,30 +6,34 @@ product
 
 ## Users
 
-Zelfsturende taallerenden op elk niveau. Primair iemand die een eigen woordenschat heeft (bv. een lijst Italiaanse woorden) en die actief wil inslijpen. Gebruikt de app zowel onderweg (mobiel) als achter de pc. Geen technici, geen specialisten: gewoon mensen die een taal willen leren op hun eigen tempo, met hun eigen materiaal.
+Iemand die al Italiaans spreekt, regelmatig gesprekken voert en merkt dat dezelfde constructies uitblijven of misgaan. Heeft een eigen woordenlijst en opgenomen lessen met fouten erin. Oefent vooral op de telefoon, onderweg of tussen twee dingen door, en gaat één keer per week echt zitten.
 
 ## Product Purpose
 
-Lexis zit tussen bestaande tools in: het vraagt actief intypen (geen passieve flash cards zoals Anki), introduceert woorden stapsgewijs via meerdere oefenvormen (luisteren, invullen, productie, meerkeuze — anders dan Quizlets herhaling-zonder-progressie), en laat gebruikers hun eigen woorden invoeren met AI-vertaalhulp (anders dan Duolingo's gesloten curriculum). Succes is: een gebruiker leert consequent nieuwe woorden, merkt progressie, en komt steeds terug.
+Vocale oefent twee dingen: woorden en grammatica. Woorden komen terug op het moment dat je ze bijna kwijt bent. Grammaticale constructies komen terug naarmate je ze vaker fout doet of vermijdt, met je eigen lesfouten als oefenmateriaal.
+
+Succes is: je opent de app op de meeste dagen voor één korte les, je doet de meeste weken de weekles, en constructies die je eerst ontweek gebruik je na een paar weken vanzelf.
 
 ## Brand Personality
 
-Clean, capable, fluid. De app voelt aan als een goed ontworpen consumentenproduct — niet als een studiehulpmiddel dat eruitziet als een spreadsheet. Toon is neutraal en bemoedigend, nooit betuttelend.
+Helder, eigenwijs, praktisch. De app praat als een goed bord op een station: kort, op de juiste plek, en nooit met een uitroepteken te veel. Hij prijst je niet om te prijzen, maar laat zien wat er vastzit en wat nog niet.
 
 ## Anti-references
 
-- **Anki**: rommelig, gedateerd, niet intuïtief. Geen enkel visueel plezier. Dit is het tegenovergestelde van wat Lexis wil zijn.
-- Gamification-overdaad (confetti, XP-explosies, beloningsbadges die de essentie overstemmen).
-- Enterprise-dashboard-esthetiek: te veel data, te weinig lucht.
+- **Duolingo's toon**: het idee van korte lessen en een reeks is overgenomen, de schuldgevoelens, muntjes, competities en mascotte niet.
+- **Anki**: rommelig, technisch, geen plezier in het kijken.
+- **De standaard leer-app**: paars verloop, donkere glaskaarten, confetti.
+- **Enterprise-dashboard**: veel cijfers zonder antwoord op een vraag.
 
 ## Design Principles
 
-1. **Verberg de complexiteit.** Spaced repetition is een algoritme, geen feature. De gebruiker ziet progressie, niet mechanica.
-2. **Consumentenkwaliteit.** Referentie: Uber, Airbnb. Elk scherm voelt afgemaakt, niet functioneel-voldoende.
-3. **Mobiel is primair.** Mensen leren onderweg. Schermen die op mobiel niet kloppen zijn mislukt, ongeacht hoe ze er op desktop uitzien.
-4. **Actie boven informatie.** Op elk scherm is één ding het duidelijkste: wat de gebruiker nu moet doen. Stats en cijfers ondersteunen, ze sturen niet.
-5. **Ruimte als kwaliteitssignaal.** Lucht communiceert vertrouwen. Krap = goedkoop.
+1. **De eerstvolgende halte is altijd duidelijk.** Op Vandaag is precies één ding groot en gekleurd. Wat later kan, staat er kleiner onder.
+2. **Klein mag, groot staat klaar.** Eén les van een minuut of vijf telt voor de dag. De weekles heeft een eigen reeks, zodat een gemiste week je dagen niet wist.
+3. **Eerlijk over wat je kunt.** Een cijfer zonder genoeg metingen staat er niet. Een prognose heet prognose. Doet iets het niet, dan staat er wat er mist.
+4. **Zelf maken boven herkennen.** Aanwijzen is de opstap; typen en zelf een zin schrijven is het doel.
+5. **De metafoor werkt voor de les.** De tramlijn ordent en geeft kleur. Een knop heet gewoon Controleer.
+6. **Mobiel is primair.** Een scherm dat op 390 pixels niet klopt, is niet af.
 
 ## Accessibility & Inclusion
 
-WCAG AA als minimum. Goede leesbaarheid op mobiel is essentieel (contrast, raakdoelwitten). Reduced motion respecteren voor animaties.
+WCAG 2.2 AA. Raakvlakken van 44 pixels hoog, tekst vanaf 16 pixels in een les, alles met het toetsenbord te bedienen. Kleur is nooit de enige drager: elke lijn heeft een teken, elk oordeel een woord. Bij verminderde beweging staat alles meteen op zijn plek. Italiaans krijgt `lang="it"`.
