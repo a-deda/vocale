@@ -1,80 +1,60 @@
-import { formatSeconds } from '@/lib/vocabulary';
 import type { StateCounts } from '@/lib/vocabulary';
+import LessonReport from '@/components/grammar/LessonReport';
+import { PAROLE } from '@/components/tram/lines';
 import StateBar from '@/components/vocale/StateBar';
-import { Button, Data, ItalianText, Label } from '@/components/vocale/Primitives';
+import { ItalianText } from '@/components/vocale/Primitives';
 
 export interface SessionTally {
   words:      number;
+  /** In één keer goed, zonder herkansing. */
+  firstTry:   number;
   anchored:   string[];
   almost:     number;
-  avgResponseMs: number | null;
+  minutes:    number;
 }
 
-/**
- * Einde sessie. Vier regels, geen lof — de toestandsbalk is verschoven, en dat
- * is het enige bewijs dat er iets gebeurd is.
- */
+/** Einde van een woordles: de stempel, wat het opleverde, en hoe je woordenschat er nu bij staat. */
 export default function SessionEnd({
-  tally, counts, lapsedBefore, dueTomorrow, aheadCount, onClose, onWorkAhead,
+  tally, counts, lapsedBefore, dueTomorrow, aheadCount, onWorkAhead,
 }: {
   tally:        SessionTally;
   counts:       StateCounts;
   lapsedBefore: number;
   dueTomorrow:  number;
   aheadCount:   number;
-  onClose:      () => void;
   onWorkAhead:  () => void;
 }) {
+  const share = tally.words > 0 ? Math.round((tally.firstTry / tally.words) * 100) : 0;
   return (
-    <>
-      <div className="rounded-card bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <Label>sessie afgerond</Label>
-          <button onClick={onClose} aria-label="Sluiten" className="text-[17px] text-ink-weak">×</button>
-        </div>
-        <Tally label="woorden" value={tally.words} />
-        <Tally label="vast geworden" value={tally.anchored.length} highlight />
-        {tally.avgResponseMs !== null && (
-          <Tally label="gemiddeld" value={formatSeconds(tally.avgResponseMs)} />
-        )}
-        <Tally label="bijna" value={tally.almost} />
-      </div>
-
-      <div className="mt-[22px] text-[26px] font-semibold leading-[1.25] tracking-[-0.02em] text-ink">
-        Niets meer vandaag.
-        {dueTomorrow > 0 && <><br />Morgen vervallen er {dueTomorrow}.</>}
-      </div>
-
-      <div className="mt-[26px]">
-        <StateBar counts={counts} />
-        {lapsedBefore !== counts.lapsed && (
-          <Data className="mt-1 block text-[11px]">wankel · was {lapsedBefore}</Data>
-        )}
-      </div>
-
-      {aheadCount > 0 && (
-        <Button variant="quiet" className="mt-[26px]" onClick={onWorkAhead}>
-          Vooruitwerken ({aheadCount})
-        </Button>
+    <LessonReport
+      line={PAROLE}
+      title="Halte gehaald"
+      sub={`Parole, ${tally.words} ${tally.words === 1 ? 'woord' : 'woorden'}`}
+      facts={[
+        { label: 'In één keer goed', value: `${tally.firstTry} van ${tally.words} (${share}%)` },
+        ...(tally.anchored.length > 0 ? [{ label: 'Vast geworden', value: String(tally.anchored.length) }] : []),
+        { label: 'Tijd', value: `${tally.minutes} min` },
+        { label: 'Morgen', value: dueTomorrow > 0 ? `${dueTomorrow} ${dueTomorrow === 1 ? 'woord' : 'woorden'}` : 'niets te herhalen' },
+      ]}
+      extra={aheadCount > 0 && (
+        <button type="button" onClick={onWorkAhead} className="sign min-h-[48px] text-base underline decoration-[1.5px] underline-offset-4">
+          Nog een ronde ({aheadCount})
+        </button>
       )}
-
+    >
       {tally.anchored.length > 0 && (
-        <>
-          <Label className="mb-[10px] mt-[26px]">vast geworden vandaag</Label>
-          <ItalianText className="text-[17px] leading-[1.55]">{tally.anchored.join(' · ')}</ItalianText>
-        </>
+        <section className="mt-8">
+          <h2 className="sign text-lg">Vast geworden</h2>
+          <ItalianText className="mt-1 block text-lg">{tally.anchored.join(', ')}</ItalianText>
+        </section>
       )}
-    </>
-  );
-}
-
-function Tally({
-  label, value, highlight = false,
-}: { label: string; value: string | number; highlight?: boolean }) {
-  return (
-    <div className="flex justify-between py-[6px] text-[16px]">
-      <span className="text-ink-weak">{label}</span>
-      <span className={`font-semibold ${highlight ? 'text-active' : 'text-ink'}`}>{value}</span>
-    </div>
+      <section className="mt-8">
+        <h2 className="sign mb-3 text-lg">Je woordenschat nu</h2>
+        <StateBar counts={counts} />
+        {lapsedBefore > counts.lapsed && (
+          <p className="mt-2 text-sm text-ink-weak">Wankel was {lapsedBefore}, nu {counts.lapsed}.</p>
+        )}
+      </section>
+    </LessonReport>
   );
 }

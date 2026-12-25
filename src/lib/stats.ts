@@ -4,6 +4,7 @@ import {
 } from '@/lib/fsrs';
 import type { FsrsMode, FsrsState, WordState } from '@/lib/fsrs';
 import type { FsrsStatesMap, ReviewLogRow } from '@/lib/store';
+import { kindOf } from '@/lib/streak';
 import { rhythmOf } from '@/lib/vocabulary';
 import type { Rhythm } from '@/lib/vocabulary';
 
@@ -470,11 +471,15 @@ export function buildStats(
   today:      string,
 ): Stats {
   const rhythm    = rhythmOf(sessions, today, RHYTHM_DAYS);
+  // Het tempo van nieuwe woorden hangt af van dagen met een woordles. Een dag met
+  // alleen grammatica meetellen zou de prognose te mooi maken.
+  const wordSessions = sessions.filter(s => kindOf(s) === 'words');
+  const wordRhythm   = rhythmOf(wordSessions, today, RHYTHM_DAYS);
   const shape     = shapeOf(words, fsrsStates);
   const nowMonth  = monthOf(today);
   const windowFrom = addDays(today, -(RHYTHM_DAYS - 1));
 
-  const recentSizes = sessions
+  const recentSizes = wordSessions
     .filter(s => s.wordsStudied > 0 && s.date.slice(0, 10) >= windowFrom)
     .map(s => s.wordsStudied);
 
@@ -482,7 +487,7 @@ export function buildStats(
     totalWords:     words.length,
     untouched:      shape.untouched,
     addedThisMonth: words.filter(w => monthOf(w.createdAt.slice(0, 10)) === nowMonth).length,
-    anchored:       anchorTrend(words, fsrsStates, logs, crossings, rhythm, today),
+    anchored:       anchorTrend(words, fsrsStates, logs, crossings, wordRhythm, today),
     shape,
     think:          thinkTimes(words, fsrsStates, logs, today),
     lagging:        laggingWords(words, logs),

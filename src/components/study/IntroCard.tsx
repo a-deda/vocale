@@ -1,9 +1,12 @@
-import { Word } from '@/types/word';
-import { stripAnnotations } from '@/lib/translation-utils';
-import { ItalianText, TextAction } from '@/components/vocale/Primitives';
-import PromptCard from './PromptCard';
+import { Check, X } from 'lucide-react';
+import type { Word } from '@/types/word';
+import { TextAction } from '@/components/vocale/Primitives';
+import { cn } from '@/lib/utils';
+import WordScreen, { ItalianPrompt } from './WordScreen';
+import type { SessionFrame } from './WordScreen';
 
 interface IntroCardProps {
+  frame:    SessionFrame;
   word:     Word;
   options:  string[];
   selected: string | null;
@@ -12,48 +15,40 @@ interface IntroCardProps {
   onEdit:   () => void;
 }
 
-/** Meerkeuze — uitsluitend een kennismakingsvorm. Daarna wordt dit woord getypt. */
+/** Meerkeuze, alleen om kennis te maken. Daarna wordt dit woord getypt. */
 export default function IntroCard({
-  word, options, selected, correct, onSelect, onEdit,
+  frame, word, options, selected, correct, onSelect, onEdit,
 }: IntroCardProps) {
   return (
-    <>
-      <PromptCard label="nieuw woord">
-        <ItalianText className="text-[38px] font-medium leading-[1.1]">
-          {stripAnnotations(word.original)}
-        </ItalianText>
-      </PromptCard>
-
-      <div className="mb-[10px] mt-[22px] text-[15px] text-ink-weak">Wat betekent dit woord?</div>
-
-      <div className="flex flex-col gap-[9px]">
+    <WordScreen frame={frame} label="Nieuw woord. Wat betekent het?" prompt={<ItalianPrompt word={word.original} />}>
+      <div className="grid gap-2.5" role="group" aria-label="Kies de betekenis">
         {options.map(option => {
-          const chosen = selected === option;
-          const isRight = option === correct;
-
-          // Na een keuze kleurt alleen wat betekenis draagt: het juiste antwoord
-          // goud, jouw misser tangerine. De rest blijft gewoon papier.
-          let tone = 'bg-card text-ink';
-          if (selected !== null && isRight)         tone = 'bg-active text-ink';
-          else if (selected !== null && chosen)     tone = 'bg-lapsed text-white';
-          else if (selected !== null)               tone = 'bg-card text-ink-weak';
-
+          const isRight = selected !== null && option === correct;
+          const isMiss = selected === option && option !== correct;
           return (
             <button
               key={option}
+              type="button"
               disabled={selected !== null}
               onClick={() => onSelect(option)}
-              className={`rounded-card px-5 py-[17px] text-left text-[17px] font-medium transition-colors duration-[120ms] ${tone}`}
+              className={cn(
+                'flex min-h-[58px] items-center justify-between gap-3 rounded-sign px-5 py-3 text-left text-lg font-semibold transition-colors duration-150',
+                isRight ? 'bg-goed text-sheet'
+                  : isMiss ? 'bg-fout text-sheet'
+                    : 'bg-sheet shadow-[inset_0_0_0_2px_oklch(var(--ink)/0.16)]',
+                selected === null ? 'hover:bg-press active:bg-press' : !isRight && !isMiss && 'text-ink-weak',
+              )}
             >
               {option}
+              {isRight && <Check className="h-6 w-6 flex-none" strokeWidth={3} aria-label="goed" />}
+              {isMiss && <X className="h-6 w-6 flex-none" strokeWidth={3} aria-label="niet goed" />}
             </button>
           );
         })}
       </div>
-
-      <div className="mt-[22px] text-center">
-        <TextAction onClick={onEdit}>woord aanpassen</TextAction>
+      <div className="mt-1 text-center">
+        <TextAction className="text-ink-weak" onClick={onEdit}>Woord aanpassen</TextAction>
       </div>
-    </>
+    </WordScreen>
   );
 }

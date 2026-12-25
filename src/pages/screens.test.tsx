@@ -1,15 +1,14 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import type { Word } from '@/types/word';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import type { StudySession, Word } from '@/types/word';
 
 /**
- * Rookproef voor de herontworpen schermen: rendert elk scherm met een
- * realistische woordenschat en controleert dat de afgeleide cijfers — vervallen
- * vandaag, toestandsbalk, houdbaarheid — daadwerkelijk op het scherm staan.
+ * Rookproef voor alle schermen: elk scherm draait met een echte grammaticalaag
+ * bovenop een nagemaakte database, en moet de afgeleide cijfers ook echt tonen.
  */
 
-const TODAY = '2026-07-30';
+const TODAY = '2026-07-30'; // een donderdag
 
 function makeWord(over: Partial<Word> & { id: string }): Word {
   return {
@@ -21,30 +20,40 @@ function makeWord(over: Partial<Word> & { id: string }): Word {
   };
 }
 
-const H = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
+type Row = Record<string, unknown>;
+const H = vi.hoisted(() => ({
+  store: {} as Record<string, unknown>,
+  /** Tabel → rijen, of `null` als de tabel niet bestaat. */
+  tables: {} as Record<string, Record<string, unknown>[] | null>,
+  upserts: [] as { table: string; rows: Record<string, unknown>[] }[],
+}));
 
 vi.mock('@/components/StoreProvider', () => ({ useStore: () => H.store }));
+vi.mock('@/lib/ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai')>()),
+  aiStatus: () => Promise.resolve('off'),
+}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u1' } } }), signOut: () => Promise.resolve() },
-    from: () => ({
-      select: () => {
-        // De statistiekenpagina doet twee queries: een venster op de recente
-        // reviews en de overschrijdingen. Beide worden gepagineerd opgehaald,
-        // dus de keten eindigt op `range()`. Allebei leeg; dan valt de pagina
-        // terug op wat de store al heeft.
-        const empty = Promise.resolve({ data: null, error: null, count: null });
-        const chain = {
-          eq:    () => ({ maybeSingle: () => Promise.resolve({ data: null }) }),
-          or:    () => chain,
-          order: () => chain,
-          limit: () => empty,
-          range: () => empty,
-          then:  empty.then.bind(empty),
-        };
-        return chain;
-      },
-    }),
+    auth: {
+      getUser: () => Promise.resolve({ data: { user: { id: 'u1' } } }),
+      getSession: () => Promise.resolve({ data: { session: null } }),
+      updateUser: () => Promise.resolve({ error: null }),
+      signOut: () => Promise.resolve(),
+    },
+    from: (table: string) => {
+      const rows = H.tables[table];
+      const result = rows === null
+        ? { data: null, error: { code: 'PGRST205', message: `Could not find the table 'public.${table}'` }, count: null }
+        : { data: rows ?? [], error: null, count: rows?.length ?? 0 };
+      const chain: Record<string, unknown> = {
+        then: (ok: (r: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(result).then(ok, no),
+        maybeSingle: () => Promise.resolve({ data: null, error: null }),
+        upsert: (sent: Row[]) => { H.upserts.push({ table, rows: sent }); return Promise.resolve({ error: null }); },
+      };
+      for (const step of ['select', 'eq', 'in', 'or', 'order', 'limit', 'range', 'delete']) chain[step] = () => chain;
+      return chain;
+    },
   },
 }));
 vi.mock('@/lib/store', async (importOriginal) => ({
@@ -52,22 +61,44 @@ vi.mock('@/lib/store', async (importOriginal) => ({
   localDateKey: () => TODAY,
 }));
 
-import Dashboard from '@/pages/Dashboard';
-import WordBank from '@/pages/WordBank';
-import Menu from '@/pages/Menu';
+import { GrammarProvider } from '@/components/GrammarProvider';
 import AddWords from '@/pages/AddWords';
+import Construction from '@/pages/Construction';
+import Grammar from '@/pages/Grammar';
+import Lesson from '@/pages/Lesson';
+import LessonDetail from '@/pages/LessonDetail';
+import Lessons from '@/pages/Lessons';
+import Menu from '@/pages/Menu';
 import Stats from '@/pages/Stats';
+import Terminus from '@/pages/Terminus';
+import Today from '@/pages/Today';
+import Words from '@/pages/Words';
+
+const session = (over: Partial<StudySession>): StudySession => ({
+  id: 's1', date: `${TODAY}T09:00:00.000Z`, wordsStudied: 10, correct: 8, incorrect: 2, duration: 300, ...over,
+});
+
+const LESSON = {
+  id: 'les-1', started_at: '2026-07-28T17:00:00.000Z', duration_s: 1800, topic: 'Weekend',
+  analysis: {
+    errors: [{ said: 'Penso che è tardi', correct: 'Penso che sia tardi', explanation: 'Na "penso che" volgt de congiuntivo.', construction: 'congiuntivo_presente' }],
+    avoided: [], strengths: [], vocabulary: [],
+  },
+};
 
 /** Eén vervallen woord, één actief, één verankerd, één gloednieuw. */
-function seedStore() {
-  const words = [
-    makeWord({ id: 'w1', original: 'la soglia',    translation: 'de drempel' }),
-    makeWord({ id: 'w2', original: 'sciupare',     translation: 'verkwisten' }),
-    makeWord({ id: 'w3', original: 'sfiorare',     translation: 'aanstippen' }),
-    makeWord({ id: 'w4', original: 'il rimpianto', translation: 'de spijt', status: 'new' }),
-  ];
+beforeEach(() => {
+  localStorage.clear();
+  H.tables = { lessons: [] };
+  H.upserts = [];
   H.store = {
-    words,
+    userId: 'u1', loading: false,
+    words: [
+      makeWord({ id: 'w1', original: 'la soglia',    translation: 'de drempel' }),
+      makeWord({ id: 'w2', original: 'sciupare',     translation: 'verkwisten' }),
+      makeWord({ id: 'w3', original: 'sfiorare',     translation: 'aanstippen' }),
+      makeWord({ id: 'w4', original: 'il rimpianto', translation: 'de spijt', status: 'new' }),
+    ],
     fsrsStates: {
       // 20 dagen niet gezien bij stabiliteit 3 → retrievability ~62% → wankel.
       w1: { typed_nl_it: { stability: 3,   difficulty: 5, dueDate: '2026-07-20', lastReviewedAt: '2026-07-10T10:00:00.000Z' } },
@@ -76,170 +107,263 @@ function seedStore() {
       // Ruim boven de verankerdrempel van 90 dagen.
       w3: { typed_nl_it: { stability: 140, difficulty: 4, dueDate: '2026-11-01', lastReviewedAt: '2026-07-29T10:00:00.000Z' } },
     },
-    sessions: [{ id: 's1', date: `${TODAY}T09:00:00.000Z`, wordsStudied: 10, correct: 8, incorrect: 2, duration: 300 }],
+    sessions: [session({ id: 's0', date: '2026-07-29T09:00:00.000Z' })],
     reviewLogs: [
       { cardId: 'w3', mode: 'typed_nl_it', grade: 3, sBefore: 70, sAfter: 140, reviewedAt: '2026-07-29T10:00:00.000Z', responseMs: 4800 },
     ],
     stats: {
-      currentStreak: 1, longestStreak: 3, lastStudyDate: TODAY, totalWordsLearned: 8,
-      totalSessions: 1, dailyGoal: 24, streakFreezes: 0, freezesEarnedAtStreak: 0,
+      currentStreak: 6, longestStreak: 9, lastStudyDate: '2026-07-29', totalWordsLearned: 8,
+      totalSessions: 1, dailyGoal: 24, streakFreezes: 1, freezesEarnedAtStreak: 0,
     },
-    updateWord: vi.fn(), addWords: vi.fn(), updateStats: vi.fn(), autoTranslate: vi.fn(),
+    updateWord: vi.fn(), deleteWord: vi.fn(), addWords: vi.fn(() => Promise.resolve(true)),
+    updateStats: vi.fn(), autoTranslate: vi.fn(() => Promise.resolve({})),
+    addSession: vi.fn(() => Promise.resolve()),
   };
+});
+
+async function renderAt(path: string) {
+  const view = render(
+    <MemoryRouter initialEntries={[path]}>
+      <GrammarProvider>
+        <Routes>
+          <Route path="/" element={<Today />} />
+          <Route path="/woorden" element={<Words />} />
+          <Route path="/toevoegen" element={<AddWords />} />
+          <Route path="/grammatica" element={<Grammar />} />
+          <Route path="/grammatica/:id" element={<Construction />} />
+          <Route path="/les/:topic" element={<Lesson />} />
+          <Route path="/capolinea" element={<Terminus />} />
+          <Route path="/capolinea/les" element={<Lesson deep />} />
+          <Route path="/lessen" element={<Lessons />} />
+          <Route path="/lessen/:lessonId" element={<LessonDetail />} />
+          <Route path="/cijfers" element={<Stats />} />
+          <Route path="/menu" element={<Menu />} />
+        </Routes>
+      </GrammarProvider>
+    </MemoryRouter>,
+  );
+  await act(async () => { await Promise.resolve(); });
+  return view;
 }
 
-const renderAt = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
+describe('vandaag', () => {
+  it('toont de reeks, wat er aan de beurt is en de weekles', async () => {
+    const { container } = await renderAt('/');
 
-describe('overzicht', () => {
-  it('toont wat er vandaag vervalt, de toestandsbalk en de houdbaarheid', () => {
-    seedStore();
-    const { container } = renderAt(<Dashboard />);
-
-    // Het kopgetal telt alles wat klaarligt: w2 vervalt vandaag, w1 stond al open.
-    expect(container.querySelector('.text-\\[108px\\]')).toHaveTextContent('2');
-    expect(screen.getByText('woorden staan open')).toBeInTheDocument();
-    expect(screen.getByText('1 van eerder')).toBeInTheDocument(); // w1 stond al open
-
-    // Toestandsbalk: wankel 1 · actief 1 · vast 1 · nieuw 1, samen 4 woorden.
-    expect(screen.getByText('wankel')).toBeInTheDocument();
-    expect(screen.getByText('25% vast · 4 woorden')).toBeInTheDocument();
-
-    // Houdbaarheid = gemiddelde stabiliteit over de drie woorden met een state.
-    expect(screen.getByText(String(Math.round((3 + 12 + 140) / 3)))).toBeInTheDocument();
-    expect(screen.getByText(/dagen houdbaarheid/)).toBeInTheDocument();
-
-    // Wankelst eerst, en de gemiddelde tijd tot de eerste toets uit de logs.
-    expect(screen.getByText('la soglia')).toBeInTheDocument();
-    expect(screen.getByText('4,8 s')).toBeInTheDocument();
-    expect(screen.getByText(/^Begin — /)).toBeInTheDocument();
+    expect(await screen.findByText('dagen op rij')).toBeInTheDocument();
+    expect(container.textContent).toContain('Eén korte les stempelt vandaag af.');
+    // w1 stond al open en w2 vervalt vandaag; w4 is nieuw en komt erbij.
+    expect(screen.getByText('3 woorden aan de beurt')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Parole' })).toBeInTheDocument();
+    expect(screen.getByText('Weekles, het eindpunt van deze week')).toBeInTheDocument();
   });
 
-  it('zet de vervalstrook onder het kopgetal, met de achterstand op vandaag', () => {
-    seedStore();
-    renderAt(<Dashboard />);
-
-    // Twee woorden binnen het venster (w1 achterstallig, w2 vandaag); w3 valt in
-    // november en telt dus niet mee.
-    expect(screen.getByText('wat er vervalt · lijn is één sessie')).toBeInTheDocument();
-    expect(screen.getByText('2 in 14 dagen')).toBeInTheDocument();
+  it('zegt vooraf dat een gemiste dag met een vrije dag wordt gedekt', async () => {
+    H.store = { ...H.store, stats: { ...(H.store.stats as object), lastStudyDate: '2026-07-28' } };
+    const { container } = await renderAt('/');
+    await screen.findByText('dagen op rij');
+    expect(container.textContent).toContain('Je miste gisteren.');
+    expect(container.textContent).toContain('sciopero');
   });
 
-  it('opent een dag als blad, want een staaf is te smal om aan te wijzen', () => {
-    seedStore();
-    renderAt(<Dashboard />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Toon een dag' }));
-
-    const sheet = screen.getByRole('dialog');
-    expect(within(sheet).getByText('vandaag')).toBeInTheDocument();
-    expect(within(sheet).getByText('2 woorden')).toBeInTheDocument();
-    // Zwakste eerst: w1 (stabiliteit 3) boven w2 (12).
-    expect(within(sheet).getByText('la soglia')).toBeInTheDocument();
-    expect(within(sheet).getByText('3 d')).toBeInTheDocument();
-
-    fireEvent.click(within(sheet).getByRole('button', { name: /morgen/ }));
-    expect(within(screen.getByRole('dialog')).getByText('Deze dag is leeg.')).toBeInTheDocument();
-  });
-
-  it('meldt bij niets te doen wat er morgen staat, zonder aanmoediging', () => {
-    seedStore();
-    (H.store.fsrsStates as Record<string, unknown>) = {
-      w2: { typed_nl_it: { stability: 12, difficulty: 5, dueDate: '2026-07-31', lastReviewedAt: '2026-07-29T10:00:00.000Z' } },
+  it('zet een gedane les op gedaan en schuift door naar de volgende halte', async () => {
+    H.store = {
+      ...H.store,
+      sessions: [session({})],
+      stats: { ...(H.store.stats as object), currentStreak: 7, lastStudyDate: TODAY },
     };
-    renderAt(<Dashboard />);
-
-    expect(screen.getByText(/Niets vervalt vandaag\./)).toBeInTheDocument();
-    expect(screen.getByText(/Morgen vervallen er 1\./)).toBeInTheDocument();
+    const { container } = await renderAt('/');
+    await screen.findByText('dagen op rij');
+    expect(container.textContent).toContain('Vandaag gestempeld.');
+    expect(screen.getByText('10 woorden gedaan')).toBeInTheDocument();
   });
 });
 
-describe('woordenbank', () => {
-  it('toont elk woord met zijn stabiliteit, gesorteerd op laatst geoefend', () => {
-    seedStore();
-    renderAt(<WordBank />);
-
-    expect(screen.getByText('Woordenbank')).toBeInTheDocument();
-    expect(screen.getByText('4 woorden')).toBeInTheDocument();
+describe('woorden', () => {
+  it('toont de staat van je woorden en elk woord met zijn houdbaarheid', async () => {
+    await renderAt('/woorden');
+    expect(screen.getByText('4 woorden in je bank')).toBeInTheDocument();
     expect(screen.getByText('140 d')).toBeInTheDocument();
     expect(screen.getByText('sfiorare')).toBeInTheDocument();
   });
-});
 
-describe('menu', () => {
-  it('draagt inhoud én instellingen, want de hamburger is de enige navigatie', () => {
-    seedStore();
-    renderAt(<Menu />);
+  it('opent een dag, met het zwakste woord bovenaan', async () => {
+    await renderAt('/woorden');
+    fireEvent.click(screen.getByRole('button', { name: 'Toon een dag' }));
 
-    expect(screen.getByText('Woordenbank')).toBeInTheDocument();
-    expect(screen.getByText('Woorden toevoegen')).toBeInTheDocument();
-    expect(screen.getByText('Sessiegrootte')).toBeInTheDocument();
-    expect(screen.getByText('24')).toBeInTheDocument();
-    expect(screen.getByText('Drempel vast')).toBeInTheDocument();
-    expect(screen.getByText('90 d')).toBeInTheDocument();
+    const panel = screen.getByText('2 woorden').closest('section, div[role], aside') as HTMLElement
+      ?? screen.getByText('2 woorden').parentElement!.parentElement!;
+    const words = within(panel).getAllByText(/la soglia|sciupare/).map(e => e.textContent);
+    expect(words[0]).toContain('la soglia');
+  });
+
+  it('zoekt in beide talen', async () => {
+    await renderAt('/woorden');
+    fireEvent.change(screen.getByLabelText('Zoek een woord'), { target: { value: 'spijt' } });
+    expect(screen.getByText('il rimpianto')).toBeInTheDocument();
+    expect(screen.queryByText('sfiorare')).not.toBeInTheDocument();
   });
 });
 
 describe('woorden toevoegen', () => {
-  it('telt de regels die je typt in de knop', () => {
-    seedStore();
-    renderAt(<AddWords />);
-
-    expect(screen.getByText('Woorden toevoegen')).toBeInTheDocument();
-    expect(screen.getByText(/Toevoegen — 0 woorden/)).toBeInTheDocument();
-    expect(screen.getByText('automatisch vertalen')).toBeInTheDocument();
+  it('bewaart een lijstje met eigen vertaling', async () => {
+    await renderAt('/toevoegen');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'il binario - het spoor\nla fermata - de halte' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Verder met 2/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '2 woorden bewaren' }));
+    await waitFor(() => expect(H.store.addWords).toHaveBeenCalledTimes(1));
+    const sent = (H.store.addWords as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(sent.map((w: Word) => [w.original, w.translation])).toEqual([['il binario', 'het spoor'], ['la fermata', 'de halte']]);
   });
 });
 
-describe('statistieken', () => {
-  it('toont wat vast staat, de vorm van de woordenschat en het ritme', () => {
-    seedStore();
-    renderAt(<Stats />);
+describe('grammatica', () => {
+  it('zet alle twintig constructies op de kaart', async () => {
+    await renderAt('/grammatica');
+    expect(await screen.findByText('Twintig haltes, nog geen enkele bezocht')).toBeInTheDocument();
+    const stops = screen.getAllByRole('link').map(a => a.getAttribute('href')).filter(h => h?.startsWith('/grammatica/'));
+    expect(new Set(stops).size).toBe(20);
+  });
 
-    // w3 staat op 140 dagen en is als enige vast.
-    const vast = screen.getByText('woorden vast').previousElementSibling;
-    expect(vast).toHaveTextContent('1');
+  it('geeft uitleg per constructie', async () => {
+    await renderAt('/grammatica/congiuntivo_presente');
+    expect(screen.getByRole('heading', { level: 1, name: 'Congiuntivo presente' })).toBeInTheDocument();
+    expect(await screen.findByText('Waar het misgaat')).toBeInTheDocument();
+    // Zonder sleutel op de server is er geen knop die toch niets doet.
+    expect(screen.queryByText('Maak verse oefeningen')).not.toBeInTheDocument();
+  });
+});
 
-    // De banden: w1 op 3 dagen, w2 op 12, w3 op 140. w4 heeft geen houdbaarheid.
+describe('opgenomen lessen', () => {
+  it('zegt het als de tabel van Aiuto niet in deze database staat', async () => {
+    H.tables.lessons = null;
+    await renderAt('/lessen');
+    expect(await screen.findByText('Geen lessen gevonden in deze database')).toBeInTheDocument();
+  });
+
+  it('maakt van een fout uit een les een zin om te oefenen', async () => {
+    H.tables.lessons = [LESSON];
+    await renderAt('/lessen');
+    expect(await screen.findByText('1 zin te oefenen')).toBeInTheDocument();
+    expect(screen.getByText(/^dinsdag 28 jul/i)).toBeInTheDocument();
+  });
+
+  it('laat naast elkaar zien wat je zei en hoe het hoort', async () => {
+    H.tables.lessons = [LESSON];
+    await renderAt('/lessen/les-1');
+    expect(await screen.findByText('Wat er misging')).toBeInTheDocument();
+    expect(screen.getByText('Na "penso che" volgt de congiuntivo.')).toBeInTheDocument();
+  });
+
+  it('bewaart een fout die je zelf invult', async () => {
+    await renderAt('/lessen');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fout toevoegen' }));
+    fireEvent.change(screen.getByLabelText('Wat je zei'), { target: { value: 'Se avrei tempo verrei' } });
+    fireEvent.change(screen.getByLabelText('Hoe het hoort'), { target: { value: 'Se avessi tempo verrei' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bewaren' }));
+    expect(await screen.findByText('Se avessi tempo verrei')).toBeInTheDocument();
+  });
+});
+
+/** Speelt door tot het eindscherm; elk antwoord is fout of overgeslagen. */
+async function playOn(until: () => boolean, max = 200) {
+  for (let i = 0; i < max && !until(); i++) {
+    const next = screen.queryByRole('button', { name: /^(Verder|Naar de oefeningen)$/ })
+      ?? screen.queryByRole('button', { name: /^Ik weet het niet$/ })
+      ?? screen.queryByRole('button', { name: /^Deze overslaan$/ })
+      ?? screen.getAllByRole('button').find(b => !/sluiten|nalezen|voorlezen/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!;
+    await act(async () => { fireEvent.click(next); });
+  }
+}
+
+describe('een grammaticales', () => {
+  it('begint bij een nieuw onderwerp met de uitleg, en telt pas mee als hij af is', async () => {
+    await renderAt('/les/futuro');
+    expect(await screen.findByText('Nieuw onderwerp')).toBeInTheDocument();
+    expect(H.store.addSession).not.toHaveBeenCalled();
+
+    await playOn(() => !!screen.queryByText('Halte gehaald'));
+    expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
+    expect(H.store.addSession).toHaveBeenCalledTimes(1);
+    expect(H.store.addSession).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'grammar', construction: 'futuro', completed: true,
+    }));
+  });
+
+  it('telt een les die je halverwege sluit niet als afgerond', async () => {
+    await renderAt('/les/futuro');
+    await screen.findByText('Nieuw onderwerp');
+    let answers = 0;
+    await playOn(() => (screen.queryByText('Nog niet') ? ++answers : answers) >= 2);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Les sluiten' })); });
+    const calls = (H.store.addSession as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].completed).toBe(false);
+  });
+});
+
+describe('de weekles', () => {
+  it('toont de onderdelen en laat je een ander onderwerp kiezen', async () => {
+    await renderAt('/capolinea');
+    expect(await screen.findByRole('link', { name: /Begin de weekles/ })).toBeInTheDocument();
+    expect(screen.getByText('Liever iets anders?')).toBeInTheDocument();
+  });
+
+  it('loopt van uitleg tot zelf schrijven en houdt een eigen weekreeks bij', async () => {
+    await renderAt('/capolinea/les');
+    await screen.findByText('Uitleg, om te beginnen');
+    await playOn(() => !!screen.queryByText('Weekles gehaald'), 500);
+    expect(screen.getByText('Weekles gehaald')).toBeInTheDocument();
+    expect(screen.getByText('Weekreeks')).toBeInTheDocument();
+    expect(H.store.addSession).toHaveBeenCalledWith(expect.objectContaining({ kind: 'deep', completed: true }));
+  });
+});
+
+describe('instellingen', () => {
+  it('stelt de lengte van een les en de dag van de weekles in', async () => {
+    await renderAt('/menu');
+    fireEvent.click(screen.getByRole('button', { name: '12' }));
+    expect(H.store.updateStats).toHaveBeenCalledWith({ dailyGoal: 12 });
+    expect(screen.getByText('Dag van de weekles')).toBeInTheDocument();
+    expect(await screen.findByText('Staat uit.')).toBeInTheDocument();
+  });
+
+  it('noemt de migratie als de tabellen voor grammatica ontbreken', async () => {
+    H.tables.grammar_states = null;
+    const { container } = await renderAt('/menu');
+    expect(await screen.findByText('Grammatica staat alleen op dit toestel')).toBeInTheDocument();
+    expect(container.textContent).toContain('20261224000000_add_grammar.sql');
+  });
+});
+
+describe('cijfers', () => {
+  it('begint bij je ritme: reeks, aantallen, tempo en stempels', async () => {
+    await renderAt('/cijfers');
+    expect(await screen.findByText('Je reeks')).toBeInTheDocument();
+    expect(screen.getByText('9 dagen')).toBeInTheDocument();
+    for (const title of ['Hoeveel je doet', 'In één keer goed', 'Je tempo', 'Je stempels']) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+    }
+  });
+
+  it('toont bij woorden wat vast staat en hoe lang je ze onthoudt', async () => {
+    await renderAt('/cijfers');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Woorden' }));
+    expect(screen.getByText('Vast worden')).toBeInTheDocument();
     expect(screen.getByText('1–7 d')).toBeInTheDocument();
     expect(screen.getByText('90–365 d')).toBeInTheDocument();
-    expect(screen.getByText('365+ is het plafond · daar blijft alles staan')).toBeInTheDocument();
-
-    // Ritme over een kwartaal, niet over veertien dagen zoals het overzicht.
-    expect(screen.getByText('ritme over 90 dagen')).toBeInTheDocument();
-    expect(screen.getByText(/1 van 90 dagen/)).toBeInTheDocument();
-
-    // Voetregel: context, geen prestatie.
-    expect(screen.getByText(/4 woorden/)).toBeInTheDocument();
   });
 
-  it('zwijgt over denktijd zolang er te weinig gemeten is', () => {
-    seedStore();
-    renderAt(<Stats />);
-    expect(screen.getByText(/De meting begint/)).toBeInTheDocument();
-    expect(screen.queryByText('tijd tot het eerste teken · mediaan')).not.toBeInTheDocument();
+  it('zegt bij grammatica dat er nog niets gemeten is, in plaats van lege staven', async () => {
+    const { container } = await renderAt('/cijfers');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Grammatica' }));
+    expect(container.textContent).toMatch(/Nog niets gemeten|Nog geen/);
   });
 
-  it('draagt geen streak, geen vlam en geen freezes', () => {
-    seedStore();
-    const { container } = renderAt(<Stats />);
-    expect(container.textContent).not.toMatch(/streak|freeze|🔥|🎉/i);
-    // Het oude scherm leidde met een voorspelde einddatum uit eigen wegingen.
-    expect(container.textContent).not.toMatch(/Mastery/i);
-  });
-
-  it('meldt een lege woordenbank in plaats van lege grafieken', () => {
-    seedStore();
+  it('kapt niet af bij een lege woordenbank', async () => {
     H.store = { ...H.store, words: [], fsrsStates: {}, sessions: [], reviewLogs: [] };
-    renderAt(<Stats />);
-    expect(screen.getByText('Nog geen woorden.')).toBeInTheDocument();
-    expect(screen.queryByText('de vorm van je woordenschat')).not.toBeInTheDocument();
-  });
-
-  it('meldt woorden zonder houdbaarheid in plaats van vijf lege banden', () => {
-    seedStore();
-    H.store = { ...H.store, fsrsStates: {}, reviewLogs: [] };
-    renderAt(<Stats />);
-    expect(screen.getByText('4 woorden, geen houdbaarheid.')).toBeInTheDocument();
-    expect(screen.getByText('Nog niets gemeten.')).toBeInTheDocument();
+    await renderAt('/cijfers');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Woorden' }));
+    expect(screen.getByText(/Nog geen woorden/)).toBeInTheDocument();
   });
 });

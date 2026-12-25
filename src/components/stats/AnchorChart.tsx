@@ -1,6 +1,5 @@
 import { forwardRef, useLayoutEffect, useRef } from 'react';
 import { scrollOffsetFor } from '@/lib/chart-scroll';
-import { Data } from '@/components/vocale/Primitives';
 import type { AnchorPoint } from '@/lib/stats';
 
 /**
@@ -8,8 +7,8 @@ import type { AnchorPoint } from '@/lib/stats';
  *
  * Gemeten staven zijn gevuld, geprojecteerde staven zijn hol — een omtrek zonder
  * vulling. Dat onderscheid is de kern van dit blok: zonder zichtbaar verschil
- * leest een voorspelling als een meting. Het is bewust vórm en geen kleur, want
- * elke kleur in dit systeem betekent al iets (goud is actief, rood is wankel).
+ * leest een voorspelling als een meting. Het is bewust vorm en geen kleur, want
+ * elke kleur in dit systeem betekent al iets.
  *
  * De lopende maand heet `nu` en staat vol in inkt: dat is het enige harde getal
  * op de strook. De maanden ervóór zijn context en staan in staal.
@@ -19,8 +18,8 @@ import type { AnchorPoint } from '@/lib/stats';
  * eerstvolgende prognose ernaast; de rest is te scrollen.
  */
 
-const PLOT_HEIGHT = 185;
-const BAR_WIDTH   = 38;
+const PLOT_HEIGHT = 150;
+const BAR_WIDTH   = 34;
 const BAR_GAP     = 8;  // `gap-2`
 
 export default function AnchorChart({ points }: { points: AnchorPoint[] }) {
@@ -59,7 +58,8 @@ export default function AnchorChart({ points }: { points: AnchorPoint[] }) {
           zichtbaar is dat er verder gescrold kan worden. */}
       <div
         ref={viewportRef}
-        className="-mx-5 overflow-x-auto px-5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        tabIndex={0} role="group" aria-label="Vaste woorden per maand"
+        className="no-bar -mx-4 snap-x snap-proximity scroll-pl-4 overflow-x-auto px-4 pt-1 sm:-mx-5 sm:scroll-pl-5 sm:px-5"
       >
         <div className="flex w-max items-end gap-2">
           {points.map((point, i) => (
@@ -76,10 +76,9 @@ export default function AnchorChart({ points }: { points: AnchorPoint[] }) {
         </div>
       </div>
 
-      <Data className="mt-1 block text-[11.5px] leading-[1.5]">
-        cumulatief
-        {futureCount > 0 && ' · open staaf = geprojecteerd'}
-      </Data>
+      <p className="mt-1 text-sm text-ink-weak">
+        Totaal aan het eind van elke maand.{futureCount > 0 && ' Een open staaf is een prognose.'}
+      </p>
     </div>
   );
 }
@@ -107,18 +106,18 @@ const Column = forwardRef<HTMLDivElement, {
     // niets te scrollen valt.
     <div
       ref={ref}
-      className="flex shrink-0 flex-col justify-end gap-[6px]"
+      className="flex shrink-0 snap-start flex-col justify-end gap-[6px]"
       style={{ width: BAR_WIDTH }}
     >
-      <span className={`text-center font-mono text-[10.5px] tabular-nums ${emphasis}`}>
+      <span className={`tabular text-center text-xs leading-none ${emphasis}`}>
         {point.count}
       </span>
       <span
         className={
-          `block rounded-[4px] ` +
+          `mx-auto block w-6 rounded-t-[4px] ` +
           // Hol voor een projectie, gevuld voor een meting. `nu` is het enige
           // gemeten getal dat vandaag geldt en krijgt daarom de volle inkt.
-          (point.projected ? 'border-[1.5px] border-ink bg-transparent'
+          (point.projected ? 'border-2 border-b-0 border-ink-weak bg-transparent'
             : now ? 'bg-ink' : 'bg-steel')
         }
         style={{ height: Math.max(2, (point.count / peak) * PLOT_HEIGHT) }}
@@ -126,9 +125,9 @@ const Column = forwardRef<HTMLDivElement, {
       {/* Vaste hoogte, ook zonder jaartal: de kolommen staan met hun onderkant
           uitgelijnd, dus een label van twee regels zou anders zijn eigen staaf
           omhoog duwen en de basislijn van de strook breken. */}
-      <span className={`block h-7 text-center font-mono text-[10.5px] leading-[1.25] ${emphasis}`}>
+      <span className={`block h-8 text-center text-xs leading-[1.25] ${emphasis}`}>
         {point.label}
-        {year && <span className="block text-[9px] leading-[1.3] text-ink-weak">{year}</span>}
+        {year && <span className="block font-normal text-ink-weak">{year}</span>}
       </span>
     </div>
   );

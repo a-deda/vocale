@@ -108,7 +108,7 @@ describe('AnchorChart — wat er op de as staat', () => {
 
   it('noemt de open staaf alleen wanneer er een prognose is', () => {
     const { container: met } = render(<AnchorChart points={points(3, 2)} />);
-    expect(met.textContent).toContain('open staaf = geprojecteerd');
+    expect(met.textContent).toContain('Een open staaf is een prognose.');
     cleanup();
     const { container: zonder } = render(<AnchorChart points={points(3, 0)} />);
     expect(zonder.textContent).not.toContain('open staaf');

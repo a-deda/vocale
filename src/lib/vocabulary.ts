@@ -268,5 +268,6 @@ export function buildOverview(
 
 /** Nederlandse getalnotatie: komma als decimaalteken. */
 export function formatSeconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+  // Vaste spatie: de eenheid blijft bij het getal.
+  return `${(ms / 1000).toFixed(1).replace('.', ',')}\u00a0s`;
 }

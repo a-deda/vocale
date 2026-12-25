@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildSession, cappedDueDate, emptyFsrsState, FSRS_MODES, GRADE, gradeForAnswer, initialStability,
+  addDays, buildSession, cappedDueDate, emptyFsrsState, FSRS_MODES, GRADE, gradeForAnswer, initialStability,
   intervalShort, intervalTone, MAX_INTERVAL_DAYS, nextInterval, previewInterval,
   reviewCard, speedFactor, SPEED_SWING, startingState, updateDifficulty, W,
 } from '@/lib/fsrs';
@@ -576,5 +576,13 @@ describe('buildSession — een kennismaking bepaalt wanneer er getypt wordt', ()
       stability: 3, difficulty: 5, dueDate: null, lastReviewedAt: '2026-06-14T19:00:00.000Z',
     };
     expect(buildSession({ a: { mc: zonderDatum } }, TODAY, 20)).toHaveLength(1);
+  });
+});
+
+describe('addDays', () => {
+  it('blijft op de goede dag over een klokwissel heen', () => {
+    expect(addDays('2026-12-21', -84)).toBe('2026-09-28');
+    expect(addDays('2026-03-20', 14)).toBe('2026-04-03');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
   });
 });

@@ -174,8 +174,8 @@ describe('streak verlengen', () => {
     };
     const { result } = await renderStore();
 
-    // Elke kaart in een sessie roept updateStreak aan; die aanroepen lopen door
-    // elkaar heen. Ze moeten samen precies één verhoging opleveren.
+    // Twee lessen kort na elkaar roepen updateStreak door elkaar heen aan. Ze
+    // moeten samen precies één verhoging opleveren.
     await act(async () => {
       await Promise.all([
         result.current.updateStreak(),
@@ -222,6 +222,48 @@ describe('sessies opslaan', () => {
     expect(result.current.stats.totalWordsLearned).toBe(16);
   });
 
+  it('bewaart een afgebroken les, maar telt hem niet als oefendag', async () => {
+    rows.userStats = {
+      current_streak: 2, longest_streak: 2, last_study_date: localDateKey(1),
+      total_words_learned: 10, total_sessions: 1, daily_goal: 20,
+      streak_freezes: 0, freezes_earned_at_streak: 0,
+    };
+    const { result } = await renderStore();
+
+    await act(async () => { await result.current.addSession({ ...lesson, completed: false }); });
+
+    expect(result.current.sessions).toHaveLength(1);
+    expect(result.current.stats.currentStreak).toBe(2);
+    expect(result.current.stats.lastStudyDate).toBe(localDateKey(1));
+  });
+
+  it('stuurt de soort les mee en telt grammatica niet als geleerde woorden', async () => {
+    const { result } = await renderStore();
+    const before = result.current.stats.totalWordsLearned;
+    await act(async () => {
+      await result.current.addSession({ ...lesson, kind: 'grammar', construction: 'ci_ne' });
+    });
+    const write = H.calls.find(c => c.table === 'study_sessions' && c.op === 'upsert')!;
+    expect(write.payload).toMatchObject({ kind: 'grammar', construction: 'ci_ne', completed: true });
+    expect(result.current.stats.totalWordsLearned).toBe(before);
+    expect(result.current.sessions[0]).toMatchObject({ kind: 'grammar', construction: 'ci_ne' });
+  });
+
+  it('onthoudt de soort les op het toestel als de database die kolom nog niet kent', async () => {
+    H.setHandler((call) => {
+      if (call.table === 'study_sessions' && call.op === 'upsert' && 'kind' in call.payload) {
+        return { data: null, error: { message: "Could not find the 'kind' column", code: 'PGRST204' } };
+      }
+      return defaultHandler(call);
+    });
+    const { result } = await renderStore();
+    await act(async () => { await result.current.addSession({ ...lesson, kind: 'deep', construction: 'futuro' }); });
+
+    expect(result.current.sessions).toHaveLength(1);
+    expect(result.current.sessions[0]).toMatchObject({ kind: 'deep', construction: 'futuro' });
+    expect(localStorage.getItem('vocale.sessionMeta.user-1')).toContain('futuro');
+  });
+
   it('houdt een mislukte les vast en verstuurt hem later alsnog', async () => {
     fail.studySessions = true;
     const { result } = await renderStore();
@@ -232,13 +274,16 @@ describe('sessies opslaan', () => {
     const stored = JSON.parse(localStorage.getItem('vocale.pendingSessions.user-1') || '[]');
     expect(stored).toHaveLength(1);
     expect(stored[0].wordsStudied).toBe(8);
-    expect(result.current.sessions).toHaveLength(0);
+    // Je hebt hem wel gedaan, dus hij telt op het scherm meteen mee.
+    expect(result.current.sessions).toHaveLength(1);
+    expect(result.current.sessions[0].id).toMatch(/^local:/);
 
     fail.studySessions = false;
     await act(async () => { await result.current.flushPendingSessions(); });
 
     expect(localStorage.getItem('vocale.pendingSessions.user-1')).toBeNull();
     expect(result.current.sessions).toHaveLength(1);
+    expect(result.current.sessions[0].id).not.toMatch(/^local:/);
   });
 
   it('stuurt bij het opnieuw versturen dezelfde client_id mee, zodat er geen dubbele rij ontstaat', async () => {
@@ -255,22 +300,44 @@ describe('sessies opslaan', () => {
     expect(typeof write.payload.client_id).toBe('string');
   });
 
-  it('valt terug op een gewone insert als de database client_id nog niet kent', async () => {
-    H.setHandler((call) => {
-      if (call.table === 'study_sessions' && call.op === 'upsert') {
-        return { data: null, error: { message: "Could not find the 'client_id' column", code: 'PGRST204' } };
-      }
-      return defaultHandler(call);
-    });
+  /** Een database waarin deze kolommen van study_sessions nog ontbreken. */
+  const lacking = (...columns: string[]) => (call: Call): Result => {
+    const missing = call.table === 'study_sessions' && call.op !== 'select'
+      ? columns.find(c => c in call.payload)
+      : undefined;
+    return missing
+      ? { data: null, error: { message: `Could not find the '${missing}' column`, code: 'PGRST204' } }
+      : defaultHandler(call);
+  };
+  const lastSessionWrite = () => H.calls.filter(c => c.table === 'study_sessions' && c.op !== 'select').at(-1)!;
+
+  it('bewaart de soort les ook als de database alleen client_id nog niet kent', async () => {
+    H.setHandler(lacking('client_id'));
     const { result } = await renderStore();
 
-    await act(async () => { await result.current.addSession(lesson); });
+    await act(async () => {
+      await result.current.addSession({ ...lesson, kind: 'grammar', construction: 'ci_ne', completed: false });
+    });
 
-    const sessionWrites = H.calls.filter(c => c.table === 'study_sessions' && c.op !== 'select');
-    expect(sessionWrites.map(w => w.op)).toEqual(['upsert', 'insert']);
-    expect(sessionWrites[1].payload).not.toHaveProperty('client_id');
+    expect(lastSessionWrite().op).toBe('insert');
+    expect(lastSessionWrite().payload).not.toHaveProperty('client_id');
+    expect(lastSessionWrite().payload).toMatchObject({ kind: 'grammar', construction: 'ci_ne', completed: false });
+    expect(localStorage.getItem('vocale.sessionMeta.user-1')).toBeNull();
     expect(localStorage.getItem('vocale.pendingSessions.user-1')).toBeNull();
     expect(result.current.sessions).toHaveLength(1);
+  });
+
+  it('bewaart de les ook als de database geen van beide kent', async () => {
+    H.setHandler(lacking('client_id', 'kind'));
+    const { result } = await renderStore();
+
+    await act(async () => { await result.current.addSession({ ...lesson, kind: 'deep', construction: 'futuro' }); });
+
+    expect(lastSessionWrite().op).toBe('insert');
+    expect(lastSessionWrite().payload).not.toHaveProperty('kind');
+    expect(localStorage.getItem('vocale.sessionMeta.user-1')).toContain('futuro');
+    expect(localStorage.getItem('vocale.pendingSessions.user-1')).toBeNull();
+    expect(result.current.sessions[0]).toMatchObject({ kind: 'deep', construction: 'futuro' });
   });
 });
 
@@ -428,11 +495,22 @@ describe('FSRS-states laden — een half antwoord is geen antwoord', () => {
       return { data: page, error: null, count: 1200 };
     });
 
-    await renderStore();
+    const { result } = await renderStore();
 
-    await waitFor(() => expect(H.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Voortgang niet geladen' }),
-    ));
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+  });
+
+  it('meldt dat het laden mislukte en herstelt bij opnieuw proberen', async () => {
+    H.setHandler((call: Call): Result => (call.table === 'user_stats' && call.op === 'select'
+      ? { data: null, error: { message: 'Failed to fetch' } }
+      : defaultHandler(call)));
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+
+    H.setHandler(defaultHandler);
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.loadFailed).toBe(false);
+    expect(result.current.loading).toBe(false);
   });
 
   it('haalt alles op ook als de server minder geeft dan gevraagd', async () => {

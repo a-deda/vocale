@@ -703,8 +703,12 @@ export function daysBetween(from: string, to: string): number {
   return Math.max(0, Math.round(diff / 86_400_000));
 }
 
+/**
+ * Rekent in UTC. Met lokale tijd schoof de uitkomst een dag op zodra er een
+ * overgang tussen zomer- en wintertijd tussen zat.
+ */
 export function addDays(date: string, days: number): string {
   const d = new Date(date);
-  d.setDate(d.getDate() + days);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().split('T')[0];
 }

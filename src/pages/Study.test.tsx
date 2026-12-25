@@ -60,6 +60,15 @@ vi.mock('@/components/StoreProvider', () => ({
   }),
 }));
 
+vi.mock('@/components/GrammarProvider', () => ({
+  useGrammar: () => ({
+    today: '2026-06-15',
+    streak: { days: 1, doneToday: true, covering: 0 },
+    weeks: { weeks: 0, longest: 0, doneThisWeek: false },
+    route: { stops: [], finished: true },
+  }),
+}));
+
 // Study leest `localDateKey` uit `@/lib/store`, dat bij import de echte
 // Supabase-client opbouwt. Zonder deze mock valt de suite om op ontbrekende
 // omgevingsvariabelen.
@@ -100,14 +109,14 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('Controleer'));
 
     // Feedback zichtbaar, inclusief het juiste antwoord
-    expect(screen.getByText('Nog niet.')).toBeInTheDocument();
+    expect(screen.getByText('Nog niet')).toBeInTheDocument();
     expect(screen.getByText('parlare')).toBeInTheDocument();
 
     // Correctie-opties aanwezig — de oefening is NIET doorgesprongen
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
     expect(screen.getByText('Aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
-    expect(screen.queryByText('sessie afgerond')).not.toBeInTheDocument();
+    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
   });
 
   it('"Toch goed rekenen" rekent het antwoord goed en gaat door (zonder het woord te wijzigen)', () => {
@@ -118,7 +127,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('Toch goed rekenen'));
 
     // Sessie afgerond met 1 goed woord; het woord zelf is niet aangepast
-    expect(screen.getByText('sessie afgerond')).toBeInTheDocument();
+    expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
     expect(H.state.updateWord).not.toHaveBeenCalledWith('w1', expect.objectContaining({ original: expect.anything() }));
     expect(H.state.addSession).toHaveBeenCalledTimes(1);
     const session = H.state.addSession.mock.calls[0][0];
@@ -133,7 +142,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
 
     fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'parlare' } });
     fireEvent.click(screen.getByText('Controleer'));
-    expect(screen.getByText('Nog niet.')).toBeInTheDocument();
+    expect(screen.getByText('Nog niet')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Aanpassen'));
     fireEvent.click(screen.getByText(/Mijn antwoord overnemen/));
@@ -141,7 +150,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
 
     // Direct verwerkt: woord opgeslagen + beoordeling bijgewerkt naar Goed
     expect(H.state.updateWord).toHaveBeenCalledWith('w1', { original: 'parlare', translation: 'praten' });
-    expect(screen.getByText('Aangepast — nu goed gerekend.')).toBeInTheDocument();
+    expect(screen.getByText('Aangepast, nu goed gerekend')).toBeInTheDocument();
     // "Toch goed rekenen" is weg omdat het al goed staat
     expect(screen.queryByText('Toch goed rekenen')).not.toBeInTheDocument();
   });
@@ -153,14 +162,14 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     // Prompt toont het Italiaans; gebruiker typt een geldig synoniem dat nog niet opgeslagen is
     fireEvent.change(screen.getByPlaceholderText(NL_INPUT), { target: { value: 'kletsen' } });
     fireEvent.click(screen.getByText('Controleer'));
-    expect(screen.getByText('Nog niet.')).toBeInTheDocument();
+    expect(screen.getByText('Nog niet')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Aanpassen'));
     fireEvent.click(screen.getByText(/Mijn antwoord toevoegen als betekenis/));
     fireEvent.click(screen.getByText('Opslaan'));
 
     expect(H.state.updateWord).toHaveBeenCalledWith('w1', { original: 'parlare', translation: 'praten; kletsen' });
-    expect(screen.getByText('Aangepast — nu goed gerekend.')).toBeInTheDocument();
+    expect(screen.getByText('Aangepast, nu goed gerekend')).toBeInTheDocument();
   });
 
   it('"Verder" na een fout antwoord laat het woord terugkomen als herkansing (niet verloren)', () => {
@@ -171,7 +180,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('Verder'));
 
     // Niet afgerond: hetzelfde woord komt terug om opnieuw te oefenen
-    expect(screen.queryByText('sessie afgerond')).not.toBeInTheDocument();
+    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText(IT_INPUT)).toBeInTheDocument();
   });
 
@@ -188,7 +197,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
     expect(screen.getByText('Aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
-    expect(screen.queryByText('sessie afgerond')).not.toBeInTheDocument();
+    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
   });
 
   it('meerkeuze: "Toch goed rekenen" telt het woord goed en gaat verder', () => {
@@ -235,12 +244,12 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
       fireEvent.click(screen.getByText('Controleer'));
 
       // Correct: geen verdict-tekst, alleen de flits — en geen correctie-pauze
-      expect(screen.queryByText('Nog niet.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Nog niet')).not.toBeInTheDocument();
       expect(screen.queryByText('Verder')).not.toBeInTheDocument();
-      expect(screen.queryByText('sessie afgerond')).not.toBeInTheDocument();
+      expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
 
       act(() => { vi.advanceTimersByTime(1000); });
-      expect(screen.getByText('sessie afgerond')).toBeInTheDocument();
+      expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

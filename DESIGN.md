@@ -1,219 +1,311 @@
 ---
-name: Lexis
-description: A language learning app where one word, one screen, one clear action is the rule.
+name: Vocale
+description: Italiaans oefenen als een ritje met de tram. Eén lijn per dag, één eindpunt per week.
 colors:
-  signal-indigo: "#8b47eb"
-  mind-teal: "#26d9d9"
-  ember-streak: "#f48525"
-  night-canvas: "#0e0e11"
-  ink-surface: "#17171c"
-  surface-dim: "#26262b"
-  iron-border: "#2b2b31"
-  pale-light: "#f2f2f2"
-  mist-text: "#868692"
-  spring-green: "#2eb873"
-  amber-mark: "#f4af25"
-  error-red: "#dd3c3c"
+  paper: "oklch(0.945 0.006 225)"
+  sheet: "oklch(0.99 0.003 225)"
+  press: "oklch(0.905 0.008 225)"
+  ink: "oklch(0.22 0.018 262)"
+  ink-weak: "oklch(0.45 0.02 255)"
+  steel: "oklch(0.72 0.02 240)"
+  hair: "oklch(0.86 0.01 240)"
+  rubber-stud: "oklch(0.31 0.018 262)"
+  arancio: "oklch(0.72 0.18 50)"
+  blu: "oklch(0.46 0.19 262)"
+  lilla: "oklch(0.75 0.125 322)"
+  giallo: "oklch(0.86 0.165 92)"
+  celeste: "oklch(0.79 0.095 228)"
+  bruno: "oklch(0.42 0.075 45)"
+  tramgroen: "oklch(0.41 0.075 165)"
+  goed: "oklch(0.52 0.135 152)"
+  goed-tint: "oklch(0.93 0.05 152)"
+  fout: "oklch(0.53 0.2 27)"
+  fout-tint: "oklch(0.935 0.03 27)"
 typography:
-  display:
-    fontFamily: "Space Grotesk, sans-serif"
-    fontSize: "clamp(1.875rem, 5vw, 2.25rem)"
-    fontWeight: 700
-    lineHeight: 1.1
-    letterSpacing: "-0.02em"
+  word-xl:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "56px"
+    fontWeight: 620
+    lineHeight: 1.05
+  roll-hero:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "96px"
+    fontWeight: 760
+    lineHeight: 1
+  roll-lg:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "64px"
+    fontWeight: 760
+    lineHeight: 1
+  roll-md:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "45px"
+    fontWeight: 760
+    lineHeight: 1
+  title-lg:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "42px"
+    fontWeight: 680
+    lineHeight: 1.05
+  title:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "33px"
+    fontWeight: 680
+    lineHeight: 1.12
+  sentence-lg:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "29px"
+    fontWeight: 620
+    lineHeight: 1.25
+  wordmark:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "27px"
+    fontWeight: 680
+    lineHeight: 1
+    letterSpacing: "-0.045em"
+  sentence:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "26px"
+    fontWeight: 620
+    lineHeight: 1.2
+  wordmark-sm:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "22px"
+    fontWeight: 680
+    lineHeight: 1
+    letterSpacing: "-0.045em"
   headline:
-    fontFamily: "Space Grotesk, sans-serif"
-    fontSize: "1.5rem"
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "21px"
+    fontWeight: 680
+    lineHeight: 1.28
+  badge:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "19px"
+    fontWeight: 680
+    lineHeight: 1
+  section:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "18px"
+    fontWeight: 680
+    lineHeight: 1.39
+  button:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 680
+    lineHeight: 1.4
+  body:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 440
+    lineHeight: 1.5
+  compact:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 440
+    lineHeight: 1.4
+  small:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "14.5px"
+    fontWeight: 440
+    lineHeight: 1.38
+  caption:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 440
+    lineHeight: 1.38
+  tick:
+    fontFamily: "Archivo Variable, system-ui, sans-serif"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: "-0.02em"
-  body:
-    fontFamily: "Manrope, sans-serif"
-    fontSize: "1rem"
-    fontWeight: 400
-    lineHeight: 1.5
-  label:
-    fontFamily: "Manrope, sans-serif"
-    fontSize: "0.625rem"
-    fontWeight: 500
-    letterSpacing: "0.08em"
 rounded:
-  sm: "8px"
-  md: "10px"
-  lg: "12px"
-  xl: "16px"
-  2xl: "24px"
+  sign: "10px"
+  key: "8px"
+  bar: "4px"
+  flap: "5px"
+  mark: "3px"
   full: "9999px"
 spacing:
   xs: "4px"
   sm: "8px"
   md: "16px"
-  lg: "24px"
-  xl: "32px"
+  lg: "20px"
+  xl: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.signal-indigo}"
-    textColor: "{colors.pale-light}"
-    rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "40px"
-  button-ghost:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.sheet}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sign}"
+    padding: "0 20px"
+    height: "54px"
+  button-light:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sign}"
+    padding: "0 20px"
+    height: "54px"
+  button-quiet:
     backgroundColor: "transparent"
-    textColor: "{colors.mist-text}"
-    rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "40px"
-  input-study:
-    backgroundColor: "{colors.ink-surface}"
-    textColor: "{colors.pale-light}"
-    rounded: "{rounded.xl}"
-    padding: "14px 16px"
-  input-default:
-    backgroundColor: "{colors.night-canvas}"
-    textColor: "{colors.pale-light}"
-    rounded: "{rounded.md}"
-    padding: "8px 12px"
-    height: "40px"
-  card-default:
-    backgroundColor: "{colors.ink-surface}"
-    textColor: "{colors.pale-light}"
-    rounded: "{rounded.lg}"
-    padding: "24px"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sign}"
+    padding: "0 20px"
+    height: "54px"
+  card:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sign}"
+    padding: "20px"
+  board-parole:
+    backgroundColor: "{colors.arancio}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sign}"
+  board-lezione:
+    backgroundColor: "{colors.tramgroen}"
+    textColor: "{colors.sheet}"
+    rounded: "{rounded.sign}"
+  roll-digit:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.sheet}"
+    typography: "{typography.roll-md}"
+    rounded: "{rounded.flap}"
+    width: "35px"
+    height: "54px"
 ---
 
-# Design System: Lexis
+# Design System: Vocale
 
 ## 1. Overview
 
-**Creative North Star: "The Capable Companion"**
+**Creative North Star: "De Tramlijn"**
 
-Lexis is the app that earns your trust by staying out of your way. The interface is dark and focused: a learner on the metro, phone in hand, running through Italian words before work. The screen glows softly in dim ambient light. Everything unnecessary has been stripped. One word, one action, one result.
+Vocale leent zijn vormtaal van de Italiaanse metro- en trambewegwijzering: geëmailleerde borden in de kleur van hun lijn, lichtgrijze stationswanden, zwarte noppenvloer, klapcijfers op het vertrekbord en een vervoersbewijs dat je afstempelt. Dat is meer dan aankleding, want het systeem doet werk. Een dag is een lijn met een paar haltes. De weekles is het eindpunt, de capolinea. Een geoefende dag is een stempel op je kaartje. Een vrije dag heet sciopero, omdat elke Italiaan weet dat er dan niets rijdt.
 
-The system earns confidence through precision, not drama. Signal Indigo — the one chromatic voice — appears sparingly: on primary action buttons, focus rings, the floating study CTA. It never competes with itself. The rest of the palette is tonal dark: near-blacks and deep charcoals with a faint blue undertone, keeping the eye rested and the word in focus.
+De scène: iemand staat om half acht bij de halte, telefoon in één hand, daglicht op het scherm, en heeft vijf minuten. Vandaar een licht scherm, grote vlakken kleur die zeggen waar je bent, en tekst die je zonder moeite leest.
 
-This system explicitly rejects the clutter of tools like Anki, the gratuitous celebration of XP-explosion apps, and the information density of enterprise dashboards. Every screen has one clear primary action, and that action is impossible to miss.
+De metafoor houdt op waar hij in de weg gaat zitten. Titels en plekken mogen Italiaans zijn, knoppen zijn gewoon Nederlands.
 
 **Key Characteristics:**
-- Dark, focused, deliberately spacious
-- One chromatic voice (Signal Indigo); supporting colors appear only in their semantic contexts
-- Space communicates quality: generous padding signals that each element matters
-- Two-font pairing — Space Grotesk for structure, Manrope for content — precision with human warmth
-- Motion is responsive to state, never decorative
+- Volle kleurvlakken met betekenis: kleur is een lijn, nooit versiering.
+- Eén variabel lettertype dat met zijn breedte praat: breed voor Italiaans, smal voor cijfers op het bord.
+- Vlak. Diepte komt van kleur op kleur, niet van schaduw.
+- Krappe hoeken. Alleen haltes en lijntekens zijn rond.
+- Beweging verklaart iets: de wagen rijdt naar de volgende halte, de stempel valt.
 
-## 2. Colors: The Night Studio Palette
+## 2. Colors: The Linee Palette
 
-A restrained dark palette anchored in deep blue-grey, with Signal Indigo as the only chromatic voice. Supporting hues appear exclusively in semantic contexts (feedback states, streak momentum).
+Alle kleuren staan als OKLCH-kanalen in `src/index.css`. Dat bestand is de bron; dit document volgt.
 
 ### Primary
-- **Signal Indigo** (`#8b47eb`): The one chromatic voice. Used on primary buttons, focus rings, active nav states, and the floating study CTA. Its implementation uses a gradient (`hsl(265 80% 60%) → hsl(280 70% 50%)`) on buttons and the CTA pill; solid at full saturation for focus rings and active state dots. Its rarity is the point — when Signal Indigo appears, something matters.
+- **Arancio** (`oklch(0.72 0.18 50)`): de woordenlijn, P. Het oranje van de Milanese tram. Tekst erop is altijd Ink.
+- **Tramgroen** (`oklch(0.41 0.075 165)`): je opgenomen lessen, L. Tekst erop is Sheet.
 
 ### Secondary
-- **Mind Teal** (`#26d9d9`): Secondary accent for `outline` button hover states and the `ghost` variant hover fill. Appears at low frequency; never on the same surface as Signal Indigo simultaneously.
+Vijf lijnen, elk een groep constructies. Het nummer op het bord hoort erbij.
+- **Blu** (`oklch(0.46 0.19 262)`): lijn 1, congiuntivo. Ook de focusrand.
+- **Lilla** (`oklch(0.75 0.125 322)`): lijn 2, ipotesi.
+- **Giallo** (`oklch(0.86 0.165 92)`): lijn 3, tempi. Verdund ook de achtergrond van een waarschuwing.
+- **Celeste** (`oklch(0.79 0.095 228)`): lijn 4, pronomi.
+- **Bruno** (`oklch(0.42 0.075 45)`): lijn 5, frase.
 
 ### Tertiary
-- **Ember Streak** (`#f48525`): The momentum color. Appears only on the streak badge when the user has studied today, with a layered drop-shadow glow that reads as lit from within. Cold when the streak is idle. Contextual, earned, celebratory without volume.
+- **Goed** (`oklch(0.52 0.135 152)`) en **Fout** (`oklch(0.53 0.2 27)`), met hun tinten voor vlakken.
 
 ### Neutral
-- **Night Canvas** (`#0e0e11`): Page background. Near-black with the faintest blue-indigo undertone — not pure black.
-- **Ink Surface** (`#17171c`): Card and popover backgrounds. One stop lighter than Night Canvas; defines a surface without competing.
-- **Surface Dim** (`#26262b`): Secondary container backgrounds. Chip backgrounds, collapsed sidebar items, inactive segment panels.
-- **Iron Border** (`#2b2b31`): All structural borders and dividers. Barely visible against Ink Surface — structure without shout.
-- **Pale Light** (`#f2f2f2`): Primary text. Not pure white; the faint warmth reduces eye strain on long study sessions.
-- **Mist Text** (`#868692`): Secondary text, placeholders, contextual labels, inactive nav items.
-
-### Semantic
-- **Spring Green** (`#2eb873`): Correct answer feedback. Full opacity on icon and label; 10% tinted background.
-- **Amber Mark** (`#f4af25`): Near-miss / "almost" feedback. Same treatment.
-- **Error Red** (`#dd3c3c`): Wrong answer and destructive actions. Same treatment.
+- **Paper** (`oklch(0.945 0.006 225)`): de wand. Achtergrond van elk scherm.
+- **Sheet** (`oklch(0.99 0.003 225)`): borden zonder lijn, kaarten, invoervelden, tekst op een donker bord.
+- **Press** (`oklch(0.905 0.008 225)`): ingedrukt, uitgeschakeld, het spoor onder een keuzebalk.
+- **Ink** (`oklch(0.22 0.018 262)`): tekst, primaire knoppen, klapcijfers, noppenvloer (met `oklch(0.31 0.018 262)` als nop).
+- **Ink Weak** (`oklch(0.45 0.02 255)`): bijschriften. Haalt 4,5:1 op Paper én op Sheet.
+- **Steel** en **Hair**: assen, haarlijnen, een halte waar je nog niet was.
 
 ### Named Rules
 
-**The One Voice Rule.** Signal Indigo appears on at most one primary surface per screen. The gradient button and the floating CTA never coexist at full opacity on the same screen. The solid variant (focus ring, active nav dot) is the second permitted use. That is the budget.
+**The Line Rule.** Een kleurvlak zegt op welke lijn je zit, en niets anders. Staat er een lijnkleur, dan staat het teken erbij (P, L, R, C of 1 tot en met 5).
 
-**The Semantic-Only Rule.** Spring Green, Amber Mark, and Error Red are feedback states. Never use them as decorative accents, labels, or background tints outside answer-result and status contexts.
+**The Verdict Rule.** Groen en rood betekenen goed en fout. Er is geen groene of rode lijn, geen groene knop en geen rood accent. Een oordeel heeft altijd ook een woord.
 
 ## 3. Typography
 
-**Display Font:** Space Grotesk (with `sans-serif` fallback)
-**Body Font:** Manrope (with `sans-serif` fallback)
+**Font:** Archivo Variable, zelf gehost, met de assen breedte (62 tot 125%) en gewicht.
 
-**Character:** Space Grotesk brings geometric precision and intentional sharpness to headings — the word on screen feels definite, unambiguous. Manrope brings warmth and legibility to interface copy and body text: approachable without being casual. The pairing communicates "built by people who care, not a committee." Both are set with `antialiased` at the body level for crispness on dark backgrounds.
+**Character:** een schreefloze letter met de stevigheid van een bord. Eén familie, waarvan de breedte het werk doet dat elders een tweede lettertype doet.
 
 ### Hierarchy
-- **Display** (Space Grotesk, 700, `clamp(1.875rem, 5vw, 2.25rem)`, line-height 1.1, letter-spacing -0.02em): The word under study. Appears once per screen, at the center of a study card. Commands the full visual weight of the page.
-- **Headline** (Space Grotesk, 600, 1.5rem, line-height 1.2, letter-spacing -0.02em): Section headings, card titles, word list items.
-- **Body** (Manrope, 400, 1rem / 0.875rem on small screens, line-height 1.5): Interface copy, descriptions, supporting text. Line length capped at 65ch on multi-sentence runs.
-- **Label** (Manrope, 500, 0.625rem, letter-spacing 0.08em, uppercase): Contextual prompts inside study cards ("Vertaal naar het Italiaans", "Correcte spelling"). Always all-caps. Always verify contrast at this size.
+- **Italiaans** (`.italian`, breedte 112%, gewicht 620): alles wat Italiaans is, van een woord op het bord (56px) tot een voorbeeldzin (26 tot 29px).
+- **Bord** (`.sign`, breedte 106%, gewicht 680): titels (33px, op een breed scherm 42px), koppen (18 tot 21px) en knoppen (17px).
+- **Klapcijfer** (`.roll`, breedte 74%, gewicht 760): de reeks en één hoofdcijfer per blok (45, 64 of 96px).
+- **Body** (gewicht 440, 16px, regelhoogte 1,5): al het andere. Lopende uitleg niet breder dan 65 tekens.
+- **Klein** (14,5px) voor bijschriften, **13px** voor aslabels, **12px** alleen in de onderbalk.
 
 ### Named Rules
 
-**The Single-Word Rule.** Display-scale type (≥1.875rem, Space Grotesk 700) exists for the word being studied, and nothing else. Navigation labels, statistics, headings, and marketing copy are never display-scale.
+**The Width Rule.** Breed is Italiaans, gewoon is Nederlands, smal is een getal op een bord. Je ziet aan de letter al welke taal het is.
+
+**The Fixed Size Rule.** Maten zijn vast, geen vloeiende `clamp()`. Een app wordt op één afstand gebruikt. Een lang woord krijgt een kleinere stap uit dezelfde reeks.
 
 ## 4. Elevation
 
-Lexis uses **tonal layering** as its primary depth signal, with selective glass-blur reserved for floating focus surfaces. Decorative shadows are prohibited.
+Vlak. Er zijn geen schaduwen als diepte. Lagen ontstaan door kleur: Paper, daarop Sheet, daarop een bord in lijnkleur. Een paneel dat over het scherm schuift krijgt een doorzichtige Ink-laag eronder en verder niets.
 
-The three tonal steps define the full depth stack: Night Canvas (page) → Ink Surface (cards, modals) → Surface Dim (nested containers, active chips). This is sufficient hierarchy without any shadow.
-
-The `glass-card` pattern (`bg-card/80 backdrop-blur-xl`) is reserved for the study prompt container and feedback panels — surfaces that need to feel separated from the surrounding UI and demand full attention. It is not a default card style. Standard cards (word lists, settings rows, stats panels) use solid Ink Surface.
-
-### Shadow Vocabulary
-- **Structural Float** (`0 4px 16px hsl(265 80% 60% / 0.30)`, brightens to `0 8px 24px hsl(265 80% 60% / 0.40)` on hover): Used only on the floating study CTA in the bottom nav. The indigo-tinted shadow reinforces the Signal Indigo brand and signals the elevated affordance.
-- **Ambient Low** (`0 1px 3px rgba(0, 0, 0, 0.40)`): Cards at rest against Night Canvas. Minimal lift — present but imperceptible at a glance.
+Het vervoersbewijs is de enige uitzondering op de rechthoek: twee halve maantjes in de korte kant (`.ticket`) en een stippellijn waar het afscheurt.
 
 ### Named Rules
 
-**The Glass-By-Exception Rule.** `backdrop-filter: blur` appears on the study card container and the top/bottom navigation bars only. Every additional surface that receives it dilutes the signal. Glass communicates "focused attention surface"; when everything is glass, nothing is.
+**The Enamel Rule.** Een bord is een egaal vlak. Geen verloop, geen glans, geen gloed, geen glas.
 
 ## 5. Components
 
 ### Buttons
-Confident and direct. Shape and color communicate affordance without ambiguity.
+- **Vorm:** 10px hoeken, minstens 54px hoog, volle breedte op de telefoon.
+- **Primary:** Ink met Sheet-tekst. Eén per scherm. Op een donker bord wordt dat **light** (Sheet met Ink-tekst).
+- **Quiet:** een binnenrand van 2px in Ink op 22%, voor de tweede keuze.
+- **Hover en ingedrukt:** alleen een kleurstap, 150ms. Geen beweging.
+- **Focus:** 3px rand met 2px ruimte, Blu op licht, Sheet op een donker bord.
 
-- **Shape:** 10px radius — gently curved, reads clearly as a button, not a tag.
-- **Primary:** Signal Indigo gradient (`hsl(265 80% 60%) → hsl(280 70% 50%)`), Pale Light text, 40px height, 16px horizontal padding. On hover: 90% opacity. Focus-visible: 2px Signal Indigo ring with 2px offset. No transform or bounce.
-- **Ghost:** Transparent background, Mist Text label. On hover: Surface Dim background, Pale Light text. Used for secondary actions ("Ik weet het niet", skip affordances).
-- **Destructive-context:** `bg-destructive/10`, Iron Border-weight border in Error Red at 30% opacity, Error Red text. Used for skip/give-up actions in the study flow — not dangerous, but a step backwards.
+### Boards
+Het bovenste deel van een les, vol in de kleur van de lijn, met de vraag erop. Eronder, op Paper, het antwoord. In een les is er geen navigatie.
 
-### Cards / Containers
-Two treatments, non-interchangeable.
+### Track
+De voortgang in een les: een spoor met de wagen erop. Schuift in 300ms op bij elk antwoord.
 
-- **Standard Card:** Ink Surface background, Iron Border (1px), 12px radius, ambient-low shadow, 24px all-side padding. Used for word list items, settings rows, stat panels.
-- **Glass Card:** Ink Surface at 80% opacity, `backdrop-blur-xl` (24px blur), Iron Border at 50% opacity, 16px–24px radius, 32px padding. Used for the study prompt surface and answer feedback panels.
-- Nested cards are never correct. A glass card inside a standard card, or any card inside a card, is prohibited.
+### Ticket
+De reeks op klapcijfers en zeven vakjes voor de week. Een geoefende dag krijgt een stempel, een sciopero een pauzeteken. Direct na een les valt de stempel (320ms).
 
-### Inputs / Fields
-- **Study Input:** Ink Surface background, Iron Border (1px), 12px radius, 18px centered text, 14px vertical padding. Focus: border shifts to Signal Indigo at 50% opacity, soft `box-shadow` ring at 20% opacity. The dominant interactive element on the screen when active.
-- **Standard Input:** Night Canvas background, Iron Border (1px), 10px radius, 40px height, 14px Manrope. Focus: 2px Signal Indigo ring at 25% opacity.
-- Placeholder text: Mist Text at 50% opacity across both variants.
+### Line map
+Haltes als cirkels op een dikke lijn (9px). Gevuld is gedaan, open is nog te gaan. De haltenaam is een link over de volle breedte.
+
+### Inputs
+Sheet met een binnenrand van 2px, die bij focus 3px en vol Ink wordt. Onder een Italiaans antwoord staat een rij accentletters, want niet ieder toetsenbord heeft ze bij de hand.
+
+### Verdict
+Komt van onderen op, in de tint van goed of fout, met een woord, het juiste antwoord en in één zin waarom.
+
+### Charts
+Staven op één as, 4px afgeronde top, één kleur per grafiek. Prognose is een open staaf. Bij elke grafiek hoort een tabel, achter "Toon als tabel". Te weinig metingen: geen staaf maar een zin.
 
 ### Navigation
-- **Bottom Nav (mobile):** Night Canvas at 95% opacity, `backdrop-blur-lg`, Iron Border top divider, 8px vertical padding. Icon + 10px label. Mist Text at rest, Signal Indigo on active item.
-- **Floating Study CTA:** 48px circle, Signal Indigo gradient, white icon, `-20px` top-margin lift above the nav bar. Structural Float shadow. The most visually prominent element in the nav — intentionally.
-- **Active state:** Color shift only to Signal Indigo. No underlines, no side stripes, no background pills.
-- **Desktop Sidebar:** Slightly darker than Night Canvas (`hsl(240 10% 8%)`). Same active/rest color logic as bottom nav.
-
-### Streak Badge
-A signature component. Cold state: Surface Dim background, Mist Text flame icon, white count. Active state (studied today): Ember Streak at 15% tinted background, Ember Streak flame icon with a two-layer drop-shadow glow. The state change is the reward — no additional animation needed.
+Vijf bestemmingen onderaan op de telefoon, links op een scherm vanaf 1024px. Het menu zit rechtsboven, op een breed scherm in de balk.
 
 ## 6. Do's and Don'ts
 
 ### Do:
-- **Do** use Signal Indigo for one primary action per screen. If two actions compete for the indigo budget, one must be ghost or secondary.
-- **Do** reserve the glass-card treatment for the study focus surface only. Every other surface uses solid Ink Surface.
-- **Do** use label type (0.625rem, uppercase, letter-spacing 0.08em) for all contextual prompts inside study cards.
-- **Do** keep the study input centered with 18px text — it is the user's primary point of attention on that screen.
-- **Do** ensure every tap target is at minimum 44×44px on mobile.
-- **Do** suppress `pulse-glow` and `streak-flame` animations when `prefers-reduced-motion: reduce` is active.
-- **Do** reserve Ember Streak for the streak badge, and only when the user has studied today. Its appearance must be earned.
-- **Do** communicate feedback (correct / almost / wrong) through background tint + icon + colored label — all three together.
+- **Do** één halte groot en gekleurd maken op Vandaag, en de rest als regel eronder.
+- **Do** elk lijnvlak zijn teken geven, zodat het ook zonder kleur klopt.
+- **Do** `lang="it"` zetten op alles wat Italiaans is.
+- **Do** controleren op 320, 390 en 1280 pixels breed, en met het toetsenbord open.
+- **Do** zeggen wat er mist als iets niet werkt, met de knop die het oplost.
+- **Do** beweging binnen 150 tot 340ms houden met `cubic-bezier(0.22, 1, 0.36, 1)`, en haar uitzetten bij verminderde beweging.
 
 ### Don't:
-- **Don't** build Anki-style density: no feature-list UI, no information overload on a screen that should have one primary task.
-- **Don't** add gamification overdose: no confetti, XP explosion overlays, or full-screen reward animations. The streak badge is the ceiling of celebration.
-- **Don't** use gradient text (`-webkit-background-clip: text` with a gradient fill). The `text-gradient-primary` utility in the codebase is a legacy pattern — replace with solid Signal Indigo. Gradient text degrades in forced-colors and high-contrast modes.
-- **Don't** apply `glass-card` / `backdrop-blur` as a default surface treatment. If every card is glass, none of them signal focused attention.
-- **Don't** use `border-left` or `border-right` greater than 1px as a colored accent stripe on any element. Rewrite with a background tint or full-border treatment.
-- **Don't** build identical card grids (same-sized cards with icon + heading + text in a repeat loop). Vary density and layout.
-- **Don't** put multiple competing stat widgets on the first screen a user sees. The home screen has one call to action; statistics live in their own route.
-- **Don't** use Mind Teal or Ember Streak as decorative accents outside their semantic roles.
+- **Don't** groen of rood gebruiken voor iets anders dan goed en fout.
+- **Don't** een lijnkleur gebruiken als versiering of als achtergrond van een gewone kaart.
+- **Don't** confetti, muntjes, levens, ranglijsten of een mascotte toevoegen.
+- **Don't** een gemiste dag inwrijven. Zeg wat het kaartje nu doet.
+- **Don't** paarse verlopen, glaskaarten of een donkere standaardstijl: zo ziet elke leer-app eruit.
+- **Don't** een gekleurde streep langs de zijkant van een kaart zetten.
+- **Don't** een cijfer tonen zonder genoeg metingen, of een prognose zonder dat erbij te zeggen.
+- **Don't** knoppen in het Italiaans of in trambeeldspraak schrijven.

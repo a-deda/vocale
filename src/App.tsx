@@ -1,14 +1,21 @@
 import { useState, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { StoreProvider } from "@/components/StoreProvider";
+import { StoreProvider, useStore } from "@/components/StoreProvider";
 import { supabase } from "@/integrations/supabase/client";
-import Dashboard from "./pages/Dashboard";
+import { GrammarProvider } from "@/components/GrammarProvider";
+import { Button, Notice, Screen, Wordmark } from "@/components/vocale/Primitives";
+import Today from "./pages/Today";
 import Study from "./pages/Study";
-import WordBank from "./pages/WordBank";
+import Lesson from "./pages/Lesson";
+import Words from "./pages/Words";
+import Grammar from "./pages/Grammar";
+import Construction from "./pages/Construction";
+import Terminus from "./pages/Terminus";
+import Lessons from "./pages/Lessons";
+import LessonDetail from "./pages/LessonDetail";
 import AddWords from "./pages/AddWords";
 import Menu from "./pages/Menu";
 import FsrsParams from "./pages/FsrsParams";
@@ -18,6 +25,34 @@ import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
+
+/** Een nieuw scherm begint bovenaan, niet op de scrollstand van het vorige. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+/**
+ * Zonder je voortgang geen schermen. Een reeks van nul en een lege woordenlijst
+ * zouden gelogen zijn, en oefenen zou je planning overschrijven.
+ */
+function LoadGate({ children }: { children: React.ReactNode }) {
+  const { loadFailed, loading, reload } = useStore();
+  if (!loadFailed) return <>{children}</>;
+  return (
+    <Screen>
+      <h1 className="sign text-3xl">Geen verbinding</h1>
+      <Notice
+        className="mt-5"
+        title="Je voortgang laadt niet"
+        action={<Button onClick={reload} disabled={loading}>{loading ? 'Even geduld' : 'Opnieuw proberen'}</Button>}
+      >
+        Er is niets kwijt. Je kunt weer oefenen zodra je woorden en je reeks binnen zijn.
+      </Notice>
+    </Screen>
+  );
+}
 
 const App = () => {
   const [session, setSession] = useState<any>(null);
@@ -36,8 +71,8 @@ const App = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper">
-        <span className="text-[15px] text-ink-weak">laden</span>
+      <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Laden">
+        <Wordmark />
       </div>
     );
   }
@@ -47,7 +82,6 @@ const App = () => {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <Toaster />
-          <Sonner />
           <Auth />
         </TooltipProvider>
       </QueryClientProvider>
@@ -58,22 +92,36 @@ const App = () => {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <StoreProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            {/* Eén product, één oppervlak: geen tabs, geen bottom bar — de hamburger is de navigatie. */}
-            <Routes>
-              <Route path="/"              element={<Dashboard />} />
-              <Route path="/studeren"      element={<Study />} />
-              <Route path="/woordenbank"   element={<WordBank />} />
-              <Route path="/toevoegen"     element={<AddWords />} />
-              <Route path="/menu"          element={<Menu />} />
-              <Route path="/fsrs"          element={<FsrsParams />} />
-              <Route path="/statistieken"  element={<Stats />} />
-              <Route path="/profiel"       element={<Profile />} />
-              <Route path="*"              element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
+          <GrammarProvider>
+            <Toaster />
+              <BrowserRouter>
+              <ScrollToTop />
+              <LoadGate>
+              <Routes>
+                <Route path="/"                element={<Today />} />
+                <Route path="/studeren"        element={<Study />} />
+                <Route path="/les/:topic"      element={<Lesson />} />
+                <Route path="/capolinea"       element={<Terminus />} />
+                <Route path="/capolinea/les"   element={<Lesson deep />} />
+                <Route path="/woorden"         element={<Words />} />
+                <Route path="/toevoegen"       element={<AddWords />} />
+                <Route path="/grammatica"      element={<Grammar />} />
+                <Route path="/grammatica/:id"  element={<Construction />} />
+                <Route path="/lessen"          element={<Lessons />} />
+                <Route path="/lessen/:lessonId"      element={<LessonDetail />} />
+                <Route path="/lessen/:lessonId/oefenen" element={<Lesson />} />
+                <Route path="/cijfers"         element={<Stats />} />
+                <Route path="/menu"            element={<Menu />} />
+                <Route path="/fsrs"            element={<FsrsParams />} />
+                <Route path="/profiel"         element={<Profile />} />
+                {/* Adressen van vóór de verbouwing, voor wie ze bewaard heeft. */}
+                <Route path="/woordenbank"     element={<Navigate to="/woorden" replace />} />
+                <Route path="/statistieken"    element={<Navigate to="/cijfers" replace />} />
+                <Route path="*"                element={<NotFound />} />
+              </Routes>
+              </LoadGate>
+            </BrowserRouter>
+          </GrammarProvider>
         </StoreProvider>
       </TooltipProvider>
     </QueryClientProvider>
