@@ -9,18 +9,21 @@ import { detectInputMedium } from '@/lib/input-medium';
 import type { FsrsGrade, FsrsMode, FsrsState, QueueItem } from '@/lib/fsrs';
 import { fuzzyMatch, fuzzyMatchWithAlternatives, generateMCOptions } from '@/lib/srs';
 import { findSynonymOriginals } from '@/lib/synonyms';
-import { splitTranslations, stripAnnotations } from '@/lib/translation-utils';
+import { formatTranslationsClean, splitTranslations, stripAnnotations } from '@/lib/translation-utils';
 import { buildOverview, countStates } from '@/lib/vocabulary';
 import { localDateKey } from '@/lib/store';
 import { Word } from '@/types/word';
-import { Screen, ScreenHeader, SessionHeader } from '@/components/vocale/Primitives';
+import { BackHeader, Button, Notice, Screen, SessionScreen } from '@/components/vocale/Primitives';
+import { PAROLE } from '@/components/tram/lines';
 import ProductionCard from '@/components/study/ProductionCard';
 import ListeningCard from '@/components/study/ListeningCard';
 import IntroCard from '@/components/study/IntroCard';
-import FeedbackCard from '@/components/study/FeedbackCard';
 import CorrectionEditor from '@/components/study/CorrectionEditor';
+import FeedbackCard from '@/components/study/FeedbackCard';
 import SessionEnd from '@/components/study/SessionEnd';
 import type { SessionTally } from '@/components/study/SessionEnd';
+import WordScreen, { DutchPrompt, ItalianPrompt } from '@/components/study/WordScreen';
+import type { SessionFrame } from '@/components/study/WordScreen';
 
 type MatchResult = 'correct' | 'almost' | 'wrong';
 type QueuedWord  = QueueItem & { word: Word };
@@ -29,17 +32,18 @@ type QueuedWord  = QueueItem & { word: Word };
 const MIN_SPACING = 3;
 /**
  * Een goed antwoord: veld en briefje komen tegelijk op. De flits is kort, zodat
- * het veld alweer wit is tegen de tijd dat het briefje op volle sterkte staat —
- * een goudverloop op goud zou onzichtbaar zijn.
+ * het veld alweer wit is tegen de tijd dat het briefje op volle sterkte staat.
  */
 const FLASH_MS = 200;
 const HOLD_MS  = 1000;
+/** Stop je eerder, dan telt de les vanaf zoveel woorden nog steeds voor je reeks. */
+const COUNTS_AS_LESSON = 8;
 
 export default function Study() {
   const navigate = useNavigate();
   const {
     words, stats, sessions, fsrsStates, reviewLogs, loading,
-    upsertFsrsState, addReviewLog, updateStreak, addSession, updateWord,
+    upsertFsrsState, addReviewLog, addSession, updateWord,
   } = useStore();
 
   const today = localDateKey();
@@ -109,8 +113,8 @@ export default function Study() {
   const sessionSavedRef  = useRef(false);
 
   /** Wat deze sessie opleverde; de eindkaart leest hieruit. */
-  const tallyRef = useRef<{ anchored: string[]; almost: number; responseTimes: number[] }>({
-    anchored: [], almost: 0, responseTimes: [],
+  const tallyRef = useRef<{ anchored: string[]; almost: number; missed: Set<string> }>({
+    anchored: [], almost: 0, missed: new Set(),
   });
   const [tally, setTally] = useState<SessionTally | null>(null);
 
@@ -209,7 +213,6 @@ export default function Study() {
       cardId: item.cardId, mode: usedMode, responseMs, thinkMs,
       inputMedium: detectInputMedium(),
     });
-    await updateStreak();
 
     const allStates = { ...(fsrsStates[item.cardId] ?? {}), [usedMode]: newState };
     const maxStability = Math.max(0, ...FSRS_MODES.map(m => allStates[m]?.stability ?? 0));
@@ -223,9 +226,14 @@ export default function Study() {
       lastReview: newState.lastReviewedAt ?? undefined,
       consecutiveErrors: grade === GRADE.FORGOT ? (item.word.consecutiveErrors ?? 0) + 1 : 0,
     });
-  }, [fsrsStates, today, upsertFsrsState, addReviewLog, updateStreak, updateWord]);
+  }, [fsrsStates, today, upsertFsrsState, addReviewLog, updateWord]);
 
-  const saveSession = useCallback(() => {
+  // Via een ref: anders ruimt een herrender van de store het effect hieronder op
+  // en wordt de les halverwege als afgebroken weggeschreven.
+  const addSessionRef = useRef(addSession);
+  addSessionRef.current = addSession;
+
+  const saveSession = useCallback((finished: boolean): SessionTally | null => {
     if (sessionSavedRef.current) return null;
 
     const results = wordResultsRef.current;
@@ -233,29 +241,28 @@ export default function Study() {
 
     sessionSavedRef.current = true;
     const correct = [...results.values()].filter(Boolean).length;
+    const seconds = Math.round((Date.now() - sessionStartRef.current) / 1000);
 
-    void addSession({
+    void addSessionRef.current({
       date:         new Date().toISOString(),
       wordsStudied: results.size,
       correct,
       incorrect:    results.size - correct,
-      duration:     Math.round((Date.now() - sessionStartRef.current) / 1000),
+      duration:     seconds,
+      kind:         'words',
+      completed:    finished || results.size >= COUNTS_AS_LESSON,
     });
 
-    const { anchored, almost, responseTimes } = tallyRef.current;
+    const { anchored, almost, missed } = tallyRef.current;
     return {
-      words:    results.size,
-      anchored,
-      almost,
-      avgResponseMs: responseTimes.length > 0
-        ? Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length)
-        : null,
+      words: results.size, firstTry: results.size - missed.size, anchored, almost,
+      minutes: Math.max(1, Math.round(seconds / 60)),
     };
-  }, [addSession]);
+  }, []);
 
   // Stopt de gebruiker halverwege, dan telt die sessie nog steeds mee.
   useEffect(() => {
-    const flush = () => { saveSession(); };
+    const flush = () => { saveSession(false); };
     window.addEventListener('pagehide', flush);
     return () => {
       window.removeEventListener('pagehide', flush);
@@ -296,7 +303,7 @@ export default function Study() {
       return;
     }
 
-    const totals = saveSession();
+    const totals = saveSession(true);
     if (totals) setTally(totals);
     setCurrentIndex(q.length);
   }, [saveSession]);
@@ -352,7 +359,7 @@ export default function Study() {
     );
 
     if (result === 'almost') tallyRef.current.almost++;
-    if (responseMs !== null) tallyRef.current.responseTimes.push(responseMs);
+    if (result !== 'correct') tallyRef.current.missed.add(item.cardId);
 
     void persistReview(item, grade, usedMode, responseMs, thinkMs);
     wordResultsRef.current.set(item.cardId, result === 'correct');
@@ -402,7 +409,7 @@ export default function Study() {
     const thinkMs    = thinkMsNow();
 
     if (result === 'correct') {
-      // Geen feedbackscherm: het veld kleurt kort goud en er komt een briefje op
+      // Geen feedbackscherm: het veld kleurt kort groen en er komt een briefje op
       // met wanneer dit woord terugkomt — hoe vlotter je was, hoe verder weg.
       const grade = gradeForAnswer(
         usedMode, result, thinkMs, speedContext(currentItem.cardId, usedMode),
@@ -508,7 +515,7 @@ export default function Study() {
   const startAnotherRound = useCallback(() => {
     wordResultsRef.current.clear();
     retriedCardsRef.current.clear();
-    tallyRef.current = { anchored: [], almost: 0, responseTimes: [] };
+    tallyRef.current = { anchored: [], almost: 0, missed: new Set() };
     sessionSavedRef.current = false;
     sessionStartRef.current = Date.now();
     lapsedBeforeRef.current = null;
@@ -518,43 +525,60 @@ export default function Study() {
     setInitialized(false);
   }, []);
 
+  const close = () => navigate('/');
+
+  if (!loading && words.length === 0) {
+    return (
+      <Screen>
+        <BackHeader onBack={close} title="Parole" label="Vandaag" />
+        <Notice title="Nog geen woorden" action={<Button onClick={() => navigate('/toevoegen')}>Woorden toevoegen</Button>}>
+          Voeg een paar woorden toe, dan staat hier je eerste les klaar.
+        </Notice>
+      </Screen>
+    );
+  }
+
   if (initialized && queue.length === 0) {
     return (
       <Screen>
-        <ScreenHeader onMenu={() => navigate('/menu')} />
-        <div className="text-[26px] font-semibold leading-[1.25] tracking-[-0.02em] text-ink">
-          Niets vervalt vandaag.
-          {overview.dueTomorrow > 0 && <><br />Morgen vervallen er {overview.dueTomorrow}.</>}
-        </div>
+        <BackHeader onBack={close} title="Parole" label="Vandaag" />
+        <Notice title="Niets te herhalen vandaag" action={<Button onClick={() => navigate('/grammatica')}>Naar grammatica</Button>}>
+          {overview.dueTomorrow > 0
+            ? `Morgen ${overview.dueTomorrow === 1 ? 'komt er 1 woord' : `komen er ${overview.dueTomorrow} woorden`} terug.`
+            : 'Nieuwe woorden toevoegen kan altijd.'}
+        </Notice>
       </Screen>
     );
   }
 
   if (currentIndex >= queue.length && queue.length > 0 && tally) {
     return (
-      <Screen>
-        <ScreenHeader onMenu={() => navigate('/menu')} />
-        <SessionEnd
-          tally={tally}
-          counts={overview.counts}
-          lapsedBefore={lapsedBeforeRef.current ?? overview.counts.lapsed}
-          dueTomorrow={overview.dueTomorrow}
-          aheadCount={aheadCount}
-          onClose={() => navigate('/')}
-          onWorkAhead={startAnotherRound}
-        />
-      </Screen>
+      <SessionEnd
+        tally={tally}
+        counts={overview.counts}
+        lapsedBefore={lapsedBeforeRef.current ?? overview.counts.lapsed}
+        dueTomorrow={overview.dueTomorrow}
+        aheadCount={aheadCount}
+        onWorkAhead={startAnotherRound}
+      />
     );
   }
 
-  if (!currentItem) return null;
+  if (!currentItem) {
+    return <SessionScreen line={PAROLE} onClose={close} board={<div className="h-24" role="status" aria-label="Laden" />} />;
+  }
 
   const displayWord = { ...currentItem.word, translation: activeMeaning };
+  const frame: SessionFrame = { position: currentIndex + 1, total: queue.length, onClose: close };
 
   if (editOpen) {
     return (
-      <Screen>
-        <SessionHeader onBack={() => setEditOpen(false)} position={currentIndex + 1} total={queue.length} />
+      <WordScreen
+        frame={frame} label="Woord aanpassen"
+        prompt={mode === 'typed_nl_it'
+          ? <DutchPrompt text={formatTranslationsClean(currentItem.word.translation)} />
+          : <ItalianPrompt word={currentItem.word.original} />}
+      >
         <CorrectionEditor
           word={currentItem.word}
           input={typedAnswer}
@@ -566,7 +590,7 @@ export default function Study() {
             setEditOpen(false);
           }}
         />
-      </Screen>
+      </WordScreen>
     );
   }
 
@@ -579,60 +603,61 @@ export default function Study() {
     );
 
     return (
-      <Screen>
-        <SessionHeader onBack={() => navigate('/')} position={currentIndex + 1} total={queue.length} />
-        <FeedbackCard
-          word={pending.item.word}
-          input={pending.input}
-          mode={pending.usedMode as 'mc' | 'typed_nl_it' | 'typed_it_nl' | 'listen_type'}
-          result={pending.result}
-          responseMs={pending.responseMs}
-          intervalDays={previewInterval(existing, grade, today)}
-          corrected={corrected}
-          onSave={handleSaveCorrection}
-          onMarkCorrect={handleMarkCorrect}
-          onContinue={handleContinue}
-        />
-      </Screen>
+      <FeedbackCard
+        frame={frame}
+        word={pending.item.word}
+        input={pending.input}
+        mode={pending.usedMode as 'mc' | 'typed_nl_it' | 'typed_it_nl' | 'listen_type'}
+        result={pending.result}
+        responseMs={pending.responseMs}
+        intervalDays={previewInterval(existing, grade, today)}
+        corrected={corrected}
+        onSave={handleSaveCorrection}
+        onMarkCorrect={handleMarkCorrect}
+        onContinue={handleContinue}
+      />
     );
   }
 
+  if (mode === 'mc') {
+    return (
+      <IntroCard
+        frame={frame}
+        word={displayWord}
+        options={mcOptions}
+        selected={selectedMC}
+        correct={mcCorrect}
+        onSelect={handleMCAnswer}
+        onEdit={() => setEditOpen(true)}
+      />
+    );
+  }
+  if (mode === 'listen_type') {
+    return (
+      <ListeningCard
+        frame={frame}
+        word={currentItem.word}
+        typedAnswer={typedAnswer}
+        onTypeAnswer={handleTypeAnswer}
+        onSubmit={handleSubmitAnswer}
+        onSkip={handleSkip}
+        onMute={muteListening}
+        flash={flash}
+      />
+    );
+  }
   return (
-    <Screen>
-      <SessionHeader onBack={() => navigate('/')} position={currentIndex + 1} total={queue.length} />
-
-      {mode === 'mc' ? (
-        <IntroCard
-          word={displayWord}
-          options={mcOptions}
-          selected={selectedMC}
-          correct={mcCorrect}
-          onSelect={handleMCAnswer}
-          onEdit={() => setEditOpen(true)}
-        />
-      ) : mode === 'listen_type' ? (
-        <ListeningCard
-          word={currentItem.word}
-          typedAnswer={typedAnswer}
-          onTypeAnswer={handleTypeAnswer}
-          onSubmit={handleSubmitAnswer}
-          onSkip={handleSkip}
-          onMute={muteListening}
-          flash={flash}
-        />
-      ) : (
-        <ProductionCard
-          word={mode === 'typed_nl_it' ? displayWord : currentItem.word}
-          direction={mode === 'typed_it_nl' ? 'it_nl' : 'nl_it'}
-          typedAnswer={typedAnswer}
-          onTypeAnswer={handleTypeAnswer}
-          onSubmit={handleSubmitAnswer}
-          onSkip={handleSkip}
-          onEdit={() => setEditOpen(true)}
-          flash={flash}
-          intervalNote={intervalNote}
-        />
-      )}
-    </Screen>
+    <ProductionCard
+      frame={frame}
+      word={mode === 'typed_nl_it' ? displayWord : currentItem.word}
+      direction={mode === 'typed_it_nl' ? 'it_nl' : 'nl_it'}
+      typedAnswer={typedAnswer}
+      onTypeAnswer={handleTypeAnswer}
+      onSubmit={handleSubmitAnswer}
+      onSkip={handleSkip}
+      onEdit={() => setEditOpen(true)}
+      flash={flash}
+      intervalNote={intervalNote}
+    />
   );
 }

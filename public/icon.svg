@@ -1,4 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1a1a2e"/>
-  <text x="256" y="340" font-family="Georgia, serif" font-size="280" font-weight="700" fill="#a855f7" text-anchor="middle">V</text>
+  <title>Vocale</title>
+  <rect width="512" height="512" fill="#fa7c20"/>
+  <rect x="152" y="70" width="208" height="58" rx="14" fill="#161b23"/>
+  <circle cx="190" cy="99" r="15" fill="#f8cc2f"/>
+  <rect x="220" y="90" width="112" height="18" rx="5" fill="#fafcfd"/>
+  <path d="M104 160h304v116a40 40 0 0 1-40 40H144a40 40 0 0 1-40-40z" fill="#fafcfd" stroke="#161b23" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M256 160v156" stroke="#161b23" stroke-width="20"/>
+  <circle cx="256" cy="390" r="38" fill="#fafcfd" stroke="#161b23" stroke-width="22"/>
+  <path d="M108 390h58M346 390h58" stroke="#161b23" stroke-width="22" stroke-linecap="round"/>
 </svg>

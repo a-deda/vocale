@@ -1,139 +1,89 @@
 import { useRef } from 'react';
-import { Data, Label } from './Primitives';
 import type { DecayDay } from '@/lib/vocabulary';
+import { cn } from '@/lib/utils';
 
 /**
- * De vervalstrook: veertien dagen, vaste schaal, één lijn op de sessiegrootte.
+ * Wat er de komende veertien dagen terugkomt, op een vaste schaal met één lijn op
+ * de sessiegrootte.
  *
- * De schaal loopt tot anderhalve sessie, dus de lijn ligt op tweederde hoogte en
- * dezelfde hoogte betekent morgen hetzelfde als vandaag. Een meebewegende schaal
- * zou dat verband breken: dan is een rustige week net zo hoog als een volle.
- * Wat boven de schaal uitkomt — een achterstand na een week weg — krijgt een
- * driehoekje in plaats van een staaf die de rest plat drukt.
- *
- * Twee kleuren, allebei al in gebruik: inkt voor een dag die in één sessie past,
- * rood voor een dag die dat niet doet. Goud blijft van de knop — anders zou
- * dezelfde kleur hier iets anders betekenen dan in de toestandsbalk.
+ * De schaal loopt tot anderhalve sessie: dezelfde hoogte betekent morgen
+ * hetzelfde als vandaag. Een meebewegende schaal zou een rustige week net zo hoog
+ * maken als een volle. Wat er bovenuit steekt krijgt een pijltje.
  */
 
-const PLOT_HEIGHT = 110;
-
-/** De lijn ligt op de sessiegrootte; de schaal loopt tot anderhalve sessie. */
-const LINE = '66.667%';
+const PLOT_HEIGHT = 112;
 
 interface DecayChartProps {
   days:  DecayDay[];
-  /** De sessiegrootte: één sessie is de lijn waar een dag onder hoort te blijven. */
+  /** De sessiegrootte: één les is de lijn waar een dag onder hoort te blijven. */
   limit: number;
-  /** Vervangt de piekdag rechtsonder wanneer er een achterstand ligt. */
-  note?: string;
   onPickDay: (index: number) => void;
 }
 
-export default function DecayChart({ days, limit, note, onPickDay }: DecayChartProps) {
+export default function DecayChart({ days, limit, onPickDay }: DecayChartProps) {
   const barsRef = useRef<HTMLDivElement>(null);
-
   const total = days.reduce((sum, day) => sum + day.count, 0);
   if (total === 0) return null;
 
-  // De piek gaat over de dagen die nog komen; die van vandaag staat al als
-  // kopgetal boven de grafiek.
-  const peak = days.reduce(
-    (best, day, i) => (i > 0 && day.count > best.count ? { i, count: day.count } : best),
-    { i: 0, count: 0 },
-  );
   const scale = Math.round(limit * 1.5);
+  const heaviest = days.reduce((best, day, i) => (day.count > days[best].count ? i : best), 0);
 
   /**
-   * Eén staaf is ~19 px breed, ver onder de 44 px die een raakdoel nodig heeft.
-   * Daarom is de hele grafiek het doel en bepaalt de x-positie welke dag opengaat;
-   * via het toetsenbord (geen positie) is dat de zwaarste dag die nog komt.
+   * Eén staaf is te smal om te raken. Daarom is de hele grafiek het doel en
+   * bepaalt de plek welke dag opengaat; via het toetsenbord is dat vandaag.
    */
   const pick = (event: React.MouseEvent<HTMLButtonElement>) => {
     const rect = barsRef.current?.getBoundingClientRect();
-    if (event.detail === 0 || !rect || rect.width === 0) {
-      onPickDay(peak.count > 0 ? peak.i : 0);
-      return;
-    }
+    if (event.detail === 0 || !rect || rect.width === 0) { onPickDay(0); return; }
     const ratio = (event.clientX - rect.left) / rect.width;
     onPickDay(Math.min(days.length - 1, Math.max(0, Math.floor(ratio * days.length))));
   };
 
   return (
     <div>
-      <Label className="mb-[9px]">wat er vervalt · lijn is één sessie</Label>
-
-      <button type="button" onClick={pick} aria-label="Toon een dag" className="block w-full text-left">
+      <button
+        type="button" onClick={pick} aria-label="Toon een dag"
+        aria-describedby="decay-summary"
+        className="block w-full rounded-bar text-left transition-colors duration-150 hover:bg-ink/[0.03]"
+      >
         <div className="relative" style={{ height: PLOT_HEIGHT }}>
-          <div className="absolute inset-x-0 border-t border-dashed border-steel" style={{ bottom: LINE }} />
-          <div ref={barsRef} className="relative flex h-full items-end gap-[3px]">
+          <span className="absolute inset-x-0 border-t-[1.5px] border-dashed border-ink-weak/60" style={{ bottom: `${(limit / scale) * 100}%` }} />
+          <span
+            className="absolute right-0 z-10 bg-sheet pl-1.5 text-xs leading-none text-ink-weak"
+            style={{ bottom: `calc(${(limit / scale) * 100}% + 4px)` }}
+          >
+            één les, {limit}
+          </span>
+          <div ref={barsRef} className="relative flex h-full items-end gap-[2px]">
             {days.map((day, i) => (
-              <Bar key={day.date} count={day.count} limit={limit} scale={scale} today={i === 0} />
+              <span key={day.date} className="relative flex h-full flex-1 items-end justify-center">
+                <span
+                  className={cn('relative block w-full max-w-[24px] rounded-t-[4px]', day.count > limit ? 'bg-fout' : i === 0 ? 'bg-ink' : 'bg-steel')}
+                  style={{ height: day.count === 0 ? 2 : `${Math.max(3, (Math.min(day.count, scale) / scale) * 100)}%` }}
+                >
+                  {(i === 0 || i === heaviest) && day.count > 0 && (
+                    <span
+                      className={cn('tabular absolute inset-x-0 text-center text-xs font-bold leading-none', day.count >= scale * 0.8 ? 'top-1.5 text-sheet' : '-top-4 text-ink')}
+                    >
+                      {day.count}
+                    </span>
+                  )}
+                </span>
+              </span>
             ))}
           </div>
-          <span
-            className="absolute right-0 z-10 mb-[-8px] bg-paper px-1 font-mono text-[10px] text-ink-weak"
-            style={{ bottom: LINE }}
-          >
-            {limit}
-          </span>
         </div>
-
-        <div className="mt-2 flex gap-[3px]">
+        <div className="mt-1.5 flex gap-[2px] border-t border-hair pt-1.5">
           {days.map((day, i) => (
-            <span
-              key={day.date}
-              className={
-                `min-w-0 flex-1 text-center font-mono text-[10px] ` +
-                `${i === 0 ? 'font-medium text-ink' : 'text-ink-weak'}`
-              }
-            >
+            <span key={day.date} className={cn('min-w-0 flex-1 text-center text-xs leading-none', i === 0 ? 'font-bold' : 'text-ink-weak')}>
               {day.label}
             </span>
           ))}
         </div>
       </button>
-
-      <div className="mt-3 flex justify-between border-t border-[rgba(1,25,54,0.09)] pt-[10px]">
-        <Data className="text-[11px]">{total} in {days.length} dagen</Data>
-        {note
-          ? <Data className="text-[11px]">{note}</Data>
-          : peak.count > 0 && (
-            <Data className="text-[11px]">
-              piek {days[peak.i].label} {Number(days[peak.i].date.slice(8))} · {peak.count}
-            </Data>
-          )}
-      </div>
+      <p id="decay-summary" className="mt-3 text-sm text-ink-weak">
+        {total} {total === 1 ? 'woord' : 'woorden'} in veertien dagen. Tik op een dag om te zien welke.
+      </p>
     </div>
-  );
-}
-
-function Bar({
-  count, limit, scale, today,
-}: { count: number; limit: number; scale: number; today: boolean }) {
-  const above = count > limit;
-  return (
-    <span
-      className="relative block min-h-[2px] min-w-0 flex-1 rounded-t-[3px]"
-      style={{
-        height:     `${(Math.min(count, scale) / scale) * 100}%`,
-        background: above ? 'var(--lapsed)' : 'var(--ink)',
-        // Vandaag draagt de actie, dus die staat vol; de rest is context. Een dag
-        // boven de lijn staat altijd vol — die is geen context meer.
-        opacity: above || today ? 1 : 0.45,
-      }}
-    >
-      {count > scale && (
-        <span
-          aria-hidden
-          className="absolute left-1/2 top-[-7px] h-0 w-0 -translate-x-1/2"
-          style={{
-            borderLeft:   '4px solid transparent',
-            borderRight:  '4px solid transparent',
-            borderBottom: '5px solid var(--lapsed)',
-          }}
-        />
-      )}
-    </span>
   );
 }

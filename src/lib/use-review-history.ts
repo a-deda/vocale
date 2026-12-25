@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { ANCHOR_DAYS } from '@/lib/fsrs';
 import { fetchAll } from '@/lib/fetch-all';
+import type { AnswerLog } from '@/lib/activity';
 import type { StatsLog } from '@/lib/stats';
 
 /**
@@ -22,26 +23,33 @@ interface LogRow {
   s_after:     number;
   reviewed_at: string;
   think_ms:    number | null;
+  grade:       number;
+  mode:        string;
 }
 
-const toLog = (row: LogRow): StatsLog => ({
+/** Wat de statistieken nodig hebben, plus cijfer en modus voor "in één keer goed". */
+export type HistoryLog = StatsLog & AnswerLog;
+
+const toLog = (row: LogRow): HistoryLog => ({
   cardId:     row.card_id,
   sBefore:    row.s_before,
   sAfter:     row.s_after,
   reviewedAt: row.reviewed_at,
   thinkMs:    row.think_ms,
+  grade:      row.grade,
+  mode:       row.mode as AnswerLog['mode'],
 });
 
-const COLUMNS = 'card_id, s_before, s_after, reviewed_at, think_ms';
+const COLUMNS = 'card_id, s_before, s_after, reviewed_at, think_ms, grade, mode';
 
 export interface ReviewHistory {
   /** Een venster op de laatste reviews: denktijd, terugval, introductietempo. */
-  recent: StatsLog[];
+  recent: HistoryLog[];
   /**
    * Élke keer dat een woord de verankerdrempel passeerde, in beide richtingen,
    * over de hele levensduur van de app.
    */
-  crossings: StatsLog[];
+  crossings: HistoryLog[];
 }
 
 /**
@@ -65,9 +73,9 @@ export interface ReviewHistory {
  * pagina rendert meteen op wat de store al heeft en schuift de diepere historie
  * eronder zodra die binnen is.
  */
-export function useReviewHistory(fallback: StatsLog[]): ReviewHistory {
-  const [recent, setRecent] = useState<StatsLog[] | null>(null);
-  const [crossings, setCrossings] = useState<StatsLog[] | null>(null);
+export function useReviewHistory(fallback: HistoryLog[]): ReviewHistory {
+  const [recent, setRecent] = useState<HistoryLog[] | null>(null);
+  const [crossings, setCrossings] = useState<HistoryLog[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;

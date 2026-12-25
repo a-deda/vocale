@@ -1,0 +1,198 @@
+import { change, defineModule, gap, order, pick, translate } from '../dsl';
+
+export const congiuntivoPresente = defineModule(
+  'congiuntivo_presente',
+  {
+    when: 'Na alles wat een mening, wens, twijfel, gevoel of noodzaak uitdrukt. Je zegt niet hoe het is, maar hoe iemand het ziet of wil.',
+    how: 'Neem de ik-vorm en vervang de o: parlo wordt parli, prendo wordt prenda, finisco wordt finisca. In het enkelvoud zijn alle drie de personen gelijk, dus zet er tu of lui bij als het anders onduidelijk is.',
+    forms: [
+      {
+        caption: 'Regelmatig',
+        head: ['', 'parlare', 'prendere', 'finire'],
+        rows: [
+          ['che io, tu, lui', 'parli', 'prenda', 'finisca'],
+          ['che noi', 'parliamo', 'prendiamo', 'finiamo'],
+          ['che voi', 'parliate', 'prendiate', 'finiate'],
+          ['che loro', 'parlino', 'prendano', 'finiscano'],
+        ],
+      },
+      {
+        caption: 'Onregelmatig, en precies de werkwoorden die je het meest gebruikt',
+        head: ['', 'io, tu, lui', 'noi', 'loro'],
+        rows: [
+          ['essere', 'sia', 'siamo', 'siano'],
+          ['avere', 'abbia', 'abbiamo', 'abbiano'],
+          ['andare', 'vada', 'andiamo', 'vadano'],
+          ['fare', 'faccia', 'facciamo', 'facciano'],
+          ['venire', 'venga', 'veniamo', 'vengano'],
+          ['potere', 'possa', 'possiamo', 'possano'],
+          ['sapere', 'sappia', 'sappiamo', 'sappiano'],
+          ['dire', 'dica', 'diciamo', 'dicano'],
+        ],
+      },
+    ],
+    signals: ['penso che', 'credo che', 'spero che', 'voglio che', 'bisogna che', 'è meglio che', 'prima che', 'sebbene', 'a patto che'],
+    traps: [
+      { wrong: 'Penso che hai ragione.', right: 'Penso che tu abbia ragione.', why: 'Het Nederlands kent geen aparte vorm, dus je hoort niet dat er iets ontbreekt.' },
+      { wrong: 'Spero che io posso venire.', right: 'Spero di poter venire.', why: 'Zelfde persoon in beide helften: di plus het hele werkwoord.' },
+      { wrong: 'Secondo me sia giusto.', right: 'Secondo me è giusto.', why: 'Secondo me heeft geen che en krijgt daarom de gewone vorm.' },
+    ],
+    examples: [
+      { it: 'Credo che il bar chiuda alle nove.', nl: 'Ik geloof dat het café om negen uur sluit.' },
+      { it: 'È meglio che tu glielo dica subito.', nl: 'Het is beter dat je het hem meteen zegt.' },
+      { it: 'Voglio che siate felici.', nl: 'Ik wil dat jullie gelukkig zijn.' },
+    ],
+  },
+  [
+    gap('Penso che Marco ___ ragione.', 'abbia', 'avere', 'Ik denk dat Marco gelijk heeft.', 'Penso che geeft een mening, dus congiuntivo. Avere wordt abbia.'),
+    gap('Spero che domani non ___.', 'piova', 'piovere', 'Ik hoop dat het morgen niet regent.', 'Een wens na spero che. Werkwoorden op -ere krijgen een a: piova.'),
+    gap('Bisogna che voi ___ in tempo.', 'arriviate', 'arrivare', 'Jullie moeten op tijd komen.', 'Bisogna che vraagt de congiuntivo. De voi-vorm eindigt altijd op -iate.'),
+    gap('Voglio che tu mi ___ la verità.', 'dica', 'dire', 'Ik wil dat je me de waarheid zegt.', 'Je wilt iets van een ander: voglio che plus congiuntivo. Dico wordt dica.'),
+    gap('Prima che i bambini ___, prepariamo la cena.', 'tornino', 'tornare', 'Voordat de kinderen thuiskomen, maken we het eten klaar.', 'Na prima che altijd congiuntivo. Loro bij -are: tornino.'),
+    gap('Sebbene ___ freddo, usciamo lo stesso.', 'faccia', 'fare', 'Hoewel het koud is, gaan we toch naar buiten.', 'Sebbene en benché vragen altijd de congiuntivo.'),
+    gap('È strano che loro non ___ ancora niente.', 'sappiano', 'sapere', 'Het is vreemd dat ze nog niets weten.', 'È strano che is een oordeel over iets, dus congiuntivo: sappiano.'),
+    pick('Secondo me Giulia ___ stanca.', ['è', 'sia', 'fosse'], 'Volgens mij is Giulia moe.', 'Secondo me staat zonder che en krijgt gewoon de indicatief.'),
+    pick('Spero ___ presto a casa.', ['di tornare', 'che torno', 'che tornare'], 'Ik hoop snel thuis te zijn.', 'Ik hoop en ik kom thuis: zelfde persoon, dus di plus het hele werkwoord.'),
+    pick('Non credo che ___ una buona idea.', ['sia', 'è', 'sii'], 'Ik geloof niet dat het een goed idee is.', 'Sii is de gebiedende wijs. Na non credo che hoort sia.'),
+    pick('Ti presto la macchina a patto che tu la ___ domani.', ['riporti', 'riporta', 'riportare'], 'Ik leen je de auto, op voorwaarde dat je hem morgen terugbrengt.', 'A patto che stelt een voorwaarde en vraagt congiuntivo.'),
+    order('Credo che il treno sia in ritardo', 'Ik geloof dat de trein vertraging heeft.', 'Credo che, dan het onderwerp, dan sia.'),
+    order("È meglio che tu prenda l'ombrello", 'Je kunt beter de paraplu meenemen.', 'È meglio che plus congiuntivo. Tu staat erbij omdat prenda ook hij of zij kan zijn.'),
+    order(['Non penso che lei venga stasera', 'Stasera non penso che lei venga'], 'Ik denk niet dat ze vanavond komt.', 'De ontkenning staat in het Italiaans bij penso, net als in het Nederlands.'),
+    change('Maak er een mening van. Begin met: Penso che', 'Luca è a casa.', 'Penso che Luca sia a casa.', 'È wordt sia zodra het een mening is in plaats van een feit.'),
+    change('Begin met: È necessario che tu', 'Devi partire subito.', 'È necessario che tu parta subito.', 'Devi verdwijnt, want de noodzaak zit al in è necessario. Partire wordt parta.'),
+    translate('Ik hoop dat je het leuk vindt.', 'Spero che ti piaccia.', 'Piacere heeft een dubbele c: piaccia.'),
+    translate('Ik denk dat ze Italiaans spreken.', "{Penso|Credo} che (loro) parlino {italiano|l'italiano}.", 'De loro-vorm van -are eindigt op -ino.'),
+    translate('Het is belangrijk dat we eerlijk zijn.', 'È importante che (noi) siamo {onesti|sinceri|oneste|sincere}.', 'Siamo is toevallig in beide vormen hetzelfde.'),
+    translate('Ik wil dat jullie me helpen.', 'Voglio che (voi) mi aiutiate.', 'Niet volere plus hele werkwoord: er zijn twee verschillende personen.'),
+    translate('Het is jammer dat je moet vertrekken.', '{È un peccato|Peccato} che [tu] {debba|deva} {partire|andare via|andartene}.', 'Een gevoel over een feit krijgt ook congiuntivo: debba.'),
+  ],
+  [
+    { prompt: 'Wat vind je van de plek waar je woont? Begin drie zinnen met penso che, credo che of non penso che.', model: 'Penso che sia una città tranquilla. Credo che ci siano troppe macchine. Non penso che gli affitti siano giusti.' },
+    { prompt: 'Wat hoop je voor volgend jaar? Gebruik minstens één keer spero che en één keer spero di.', model: 'Spero che la mia famiglia stia bene e spero di viaggiare di più.' },
+    { prompt: 'Een vriend slaapt slecht. Geef drie adviezen met è meglio che, bisogna che of è importante che.', model: 'È meglio che tu non beva caffè la sera. Bisogna che tu vada a letto prima. È importante che tu spenga il telefono.' },
+  ],
+);
+
+export const congiuntivoPassato = defineModule(
+  'congiuntivo_passato',
+  {
+    when: 'Je denkt of voelt nú iets over wat al gebeurd is. De hoofdzin staat in de tegenwoordige tijd, de bijzin gaat over het verleden.',
+    how: 'Neem de congiuntivo presente van avere of essere, plus het voltooid deelwoord. Welk hulpwerkwoord je nodig hebt en hoe het deelwoord zich aanpast, werkt precies als in de passato prossimo.',
+    forms: [
+      {
+        caption: 'Avere en essere',
+        head: ['', 'mangiare', 'partire'],
+        rows: [
+          ['che io, tu, lui', 'abbia mangiato', 'sia partito, partita'],
+          ['che noi', 'abbiamo mangiato', 'siamo partiti, partite'],
+          ['che voi', 'abbiate mangiato', 'siate partiti, partite'],
+          ['che loro', 'abbiano mangiato', 'siano partiti, partite'],
+        ],
+      },
+    ],
+    signals: ['penso che ... ieri', 'credo che ... già', 'mi dispiace che', 'sono contento che', 'è strano che', 'è possibile che'],
+    traps: [
+      { wrong: 'Penso che è partito.', right: 'Penso che sia partito.', why: 'De passato prossimo blijft staan, alleen het hulpwerkwoord verandert.' },
+      { wrong: 'Credo che abbia andato via.', right: 'Credo che sia andato via.', why: 'Andare houdt essere, ook in de congiuntivo.' },
+      { wrong: 'Credo che Anna sia arrivato.', right: 'Credo che Anna sia arrivata.', why: 'Met essere past het deelwoord zich aan het onderwerp aan.' },
+    ],
+    examples: [
+      { it: 'Penso che abbiano già mangiato.', nl: 'Ik denk dat ze al gegeten hebben.' },
+      { it: 'Mi dispiace che tu non sia venuta.', nl: 'Ik vind het jammer dat je niet gekomen bent.' },
+      { it: 'È possibile che si siano persi.', nl: 'Het kan dat ze verdwaald zijn.' },
+    ],
+  },
+  [
+    gap('Penso che Sara ___ ieri sera.', 'sia partita', 'partire', 'Ik denk dat Sara gisteravond is vertrokken.', 'Partire gaat met essere, en Sara maakt er partita van.'),
+    gap("Credo che loro ___ l'autobus sbagliato.", 'abbiano preso', 'prendere', 'Ik geloof dat ze de verkeerde bus hebben genomen.', 'Prendere gaat met avere. Loro: abbiano, met deelwoord preso.'),
+    gap('Spero che voi vi ___ alla festa.', 'siate {divertiti|divertite}', 'divertirsi', 'Ik hoop dat jullie je vermaakt hebben op het feest.', 'Werkwoorden met si gaan altijd met essere: vi siate divertiti.'),
+    gap('È strano che lui non ___ al messaggio.', 'abbia risposto', 'rispondere', 'Het is vreemd dat hij niet op het bericht heeft geantwoord.', 'Rispondere gaat met avere en heeft een onregelmatig deelwoord: risposto.'),
+    gap('Sono contento che tu ___ a trovarmi.', 'sia {venuto|venuta}', 'venire', 'Ik ben blij dat je me bent komen opzoeken.', 'Venire gaat met essere. Het bezoek is al geweest, dus passato.'),
+    gap('Non credo che il film ___ a tutti.', 'sia piaciuto', 'piacere', 'Ik geloof niet dat iedereen de film leuk vond.', 'Piacere gaat met essere en richt zich naar il film.'),
+    pick('Penso che i ragazzi ___ tardi ieri.', ['siano tornati', 'abbiano tornato', 'sono tornati'], 'Ik denk dat de jongens gisteren laat thuis zijn gekomen.', 'Tornare gaat met essere; na penso che wordt sono siano.'),
+    pick('È possibile che Marco ___ le chiavi in macchina.', ['abbia lasciato', 'sia lasciato', 'ha lasciato'], 'Het kan dat Marco de sleutels in de auto heeft laten liggen.', 'Lasciare heeft een lijdend voorwerp (le chiavi) en gaat dus met avere.'),
+    pick('Mi dispiace che la nonna non ___ bene stanotte.', ['abbia dormito', 'sia dormita', 'ha dormito'], 'Ik vind het vervelend dat oma vannacht niet goed heeft geslapen.', 'Dormire gaat met avere, en na mi dispiace che komt de congiuntivo.'),
+    pick('Credo che adesso Luca ___ in ufficio: la sua macchina è lì.', ['sia', 'sia stato', 'è stato'], 'Ik geloof dat Luca nu op kantoor is: zijn auto staat er.', 'Adesso: het gaat over nu, dus presente en geen passato.'),
+    order(['Penso che abbiano già mangiato', 'Penso che già abbiano mangiato'], 'Ik denk dat ze al gegeten hebben.', 'Già staat tussen hulpwerkwoord en deelwoord.'),
+    order('Spero che il viaggio sia andato bene', 'Ik hoop dat de reis goed is gegaan.', 'Andare met essere, ook als het over een reis gaat.'),
+    order('È un peccato che tu non sia venuta con noi', 'Het is jammer dat je niet met ons mee bent gegaan.', 'Non staat vlak voor het hulpwerkwoord sia.'),
+    change('Begin met: Penso che', 'Anna ha perso il treno.', 'Penso che Anna abbia perso il treno.', 'Ha wordt abbia, de rest blijft staan.'),
+    change('Begin met: Credo che', 'I vicini si sono trasferiti.', 'Credo che i vicini si siano trasferiti.', 'Si sono wordt si siano. Het deelwoord bleef al goed.'),
+    translate('Ik denk dat hij het vergeten is.', ["{Penso|Credo} che (lui) {l'abbia dimenticato|lo abbia dimenticato|se ne sia dimenticato|se lo sia dimenticato|se ne sia scordato}."], 'Dimenticare gaat met avere, dimenticarsi met essere. Allebei goed.'),
+    translate('Ik hoop dat je goed geslapen hebt.', 'Spero che (tu) abbia dormito bene.', 'Dormire gaat met avere: abbia dormito.'),
+    translate('Ik ben blij dat jullie gekomen zijn.', 'Sono {contento|contenta|felice} che (voi) siate {venuti|venute}.', 'Een gevoel over iets dat al gebeurd is: siate venuti.'),
+    translate('Het is vreemd dat ze niet gebeld heeft.', 'È strano che (lei) non abbia {chiamato|telefonato}.', 'Chiamare en telefonare gaan met avere, dus geen -a aan het eind.'),
+  ],
+  [
+    { prompt: 'Een vriend is een uur te laat. Bedenk drie dingen die misschien gebeurd zijn. Gebruik penso che, è possibile che of può darsi che.', model: 'Penso che abbia perso il treno. È possibile che si sia dimenticato. Può darsi che sia rimasto al lavoro.' },
+    { prompt: 'Waar ben je blij om deze maand, en wat vind je jammer? Begin met sono contento che of mi dispiace che, over iets wat iemand anders deed.', model: 'Sono contenta che mia sorella abbia trovato lavoro. Mi dispiace che i miei amici siano partiti così presto.' },
+  ],
+);
+
+export const congiuntivoImperfetto = defineModule(
+  'congiuntivo_imperfetto',
+  {
+    when: 'De hoofdzin staat in het verleden (pensavo che) of in de condizionale (vorrei che). Ook na come se en magari.',
+    how: 'Neem het hele werkwoord zonder -re en plak er -ssi, -ssi, -sse, -ssimo, -ste, -ssero achter. Bijna alles is regelmatig; let alleen op essere, dare, stare, fare en dire.',
+    forms: [
+      {
+        caption: 'Regelmatig en onregelmatig naast elkaar',
+        head: ['', 'parlare', 'avere', 'essere', 'fare'],
+        rows: [
+          ['che io', 'parlassi', 'avessi', 'fossi', 'facessi'],
+          ['che tu', 'parlassi', 'avessi', 'fossi', 'facessi'],
+          ['che lui, lei', 'parlasse', 'avesse', 'fosse', 'facesse'],
+          ['che noi', 'parlassimo', 'avessimo', 'fossimo', 'facessimo'],
+          ['che voi', 'parlaste', 'aveste', 'foste', 'faceste'],
+          ['che loro', 'parlassero', 'avessero', 'fossero', 'facessero'],
+        ],
+      },
+      {
+        caption: 'Let op de e',
+        head: ['', 'io, tu', 'lui, lei', 'loro'],
+        rows: [
+          ['dare', 'dessi', 'desse', 'dessero'],
+          ['stare', 'stessi', 'stesse', 'stessero'],
+          ['dire', 'dicessi', 'dicesse', 'dicessero'],
+        ],
+      },
+    ],
+    signals: ['vorrei che', 'pensavo che', 'credevo che', 'speravo che', 'mi piacerebbe che', 'come se', 'magari'],
+    traps: [
+      { wrong: 'Vorrei che tu vieni.', right: 'Vorrei che tu venissi.', why: 'Vorrei trekt de bijzin naar de imperfetto.' },
+      { wrong: 'Pensavo che sia chiuso.', right: 'Pensavo che fosse chiuso.', why: 'Pensavo is verleden, dus de bijzin schuift mee: sia wordt fosse.' },
+      { wrong: 'Mi piacerebbe che mi dassi una mano.', right: 'Mi piacerebbe che mi dessi una mano.', why: 'Dare en stare krijgen een e. Ook Italianen struikelen hierover.' },
+    ],
+    examples: [
+      { it: 'Pensavo che fossi olandese.', nl: 'Ik dacht dat je Nederlands was.' },
+      { it: 'Parla come se sapesse tutto.', nl: 'Hij praat alsof hij alles weet.' },
+      { it: 'Magari fosse vero!', nl: 'Was het maar waar!' },
+    ],
+  },
+  [
+    gap('Vorrei che tu ___ con noi.', 'venissi', 'venire', 'Ik zou willen dat je met ons meeging.', 'Vorrei che vraagt de imperfetto: venire zonder -re, plus -ssi.'),
+    gap('Pensavo che Giulia ___ a Torino.', 'vivesse', 'vivere', 'Ik dacht dat Giulia in Turijn woonde.', 'Pensavo is verleden, dus vivesse in plaats van viva.'),
+    gap('Parla come se ___ tutto lui.', 'sapesse', 'sapere', 'Hij praat alsof hij alles weet.', 'Na come se altijd congiuntivo imperfetto, ook als het over nu gaat.'),
+    gap('Speravo che voi ___ più tempo.', 'aveste', 'avere', 'Ik hoopte dat jullie meer tijd hadden.', 'De voi-vorm eindigt op -ste: aveste.'),
+    gap('Magari ___ più vicino al mare!', 'abitassimo', 'abitare, noi', 'Woonden we maar dichter bij zee!', 'Magari met een wens die niet waar is: congiuntivo imperfetto.'),
+    gap('Bisognava che io mi ___ presto.', 'alzassi', 'alzarsi', 'Ik moest vroeg opstaan.', 'Bisogna che vraagt al congiuntivo; in het verleden wordt dat alzassi.'),
+    gap('Aveva paura che loro ___ tardi.', 'arrivassero', 'arrivare', 'Ze was bang dat ze te laat zouden komen.', 'Angst in het verleden over iets dat nog moest gebeuren: arrivassero.'),
+    pick('Credevo che il museo ___ aperto.', ['fosse', 'sia', 'sarebbe'], 'Ik dacht dat het museum open was.', 'Credevo is verleden, dus sia schuift naar fosse.'),
+    pick('Mi piacerebbe che tu mi ___ una mano.', ['dessi', 'dassi', 'dia'], 'Ik zou het fijn vinden als je me een handje hielp.', 'Dare is onregelmatig: dessi, met een e.'),
+    pick('Volevano che noi ___ in silenzio.', ['stessimo', 'stassimo', 'stiamo'], 'Ze wilden dat we stil waren.', 'Stare krijgt net als dare een e: stessimo.'),
+    pick('Spero che tu ___ bene.', ['stia', 'stessi', 'stai'], 'Ik hoop dat het goed met je gaat.', 'Spero staat in het heden, dus gewoon presente: stia.'),
+    order('Vorrei che il corso durasse di più', 'Ik zou willen dat de cursus langer duurde.', 'Vorrei che, onderwerp, durasse.'),
+    order('Mi trattava come se fossi un bambino', 'Hij behandelde me alsof ik een kind was.', 'Come se plus fossi.'),
+    order('Preferirei che non lo dicessi a nessuno', 'Ik heb liever dat je het aan niemand vertelt.', 'Preferirei is condizionale, dus dicessi. In het Italiaans blijft non staan naast nessuno.'),
+    change('Zet in het verleden. Begin met: Pensavo che', 'Penso che Marco sia malato.', 'Pensavo che Marco fosse malato.', 'Hoofdzin naar het verleden, bijzin schuift mee: sia wordt fosse.'),
+    change('Maak het vriendelijker. Begin met: Vorrei che', 'Voglio che mi aiutiate.', 'Vorrei che (voi) mi aiutaste.', 'Voglio che krijgt presente, vorrei che krijgt imperfetto: aiutaste.'),
+    translate('Ik dacht dat je Italiaan was.', '{Pensavo|Credevo} che [tu] fossi {italiano|italiana}.', 'Met tu erbij is meteen duidelijk dat fossi niet over jezelf gaat.'),
+    translate('Ik zou willen dat het altijd zomer was.', ['Vorrei che fosse sempre estate.', "Vorrei che fosse sempre l'estate."], 'Vorrei che plus fosse.'),
+    translate('Hij doet alsof hij me niet kent.', '{Fa|Si comporta} come se non mi conoscesse.', 'Come se plus congiuntivo imperfetto, hoewel het over nu gaat.'),
+    translate('Ik was bang dat het te laat was.', '{Avevo paura|Temevo} che fosse (già) troppo tardi.', 'Avevo paura is verleden: fosse.'),
+  ],
+  [
+    { prompt: 'Drie dingen die je anders zou willen op je werk of in je straat. Begin met vorrei che of mi piacerebbe che.', model: 'Vorrei che le riunioni durassero meno. Mi piacerebbe che i vicini fossero più silenziosi. Vorrei che ci fosse un bar sotto casa.' },
+    { prompt: 'Wat dacht je vroeger over Italië of over het Italiaans, en klopte niet? Begin met pensavo che of credevo che.', model: "Pensavo che l'italiano fosse facile. Credevo che tutti gli italiani bevessero il cappuccino dopo cena." },
+  ],
+);

@@ -131,37 +131,172 @@ export type Database = {
         }
         Relationships: []
       }
+      grammar_items: {
+        Row: {
+          construction: string | null
+          created_at: string
+          id: string
+          payload: Json
+          source: string
+          user_id: string
+        }
+        Insert: {
+          construction?: string | null
+          created_at?: string
+          id: string
+          payload: Json
+          source: string
+          user_id?: string
+        }
+        Update: {
+          construction?: string | null
+          created_at?: string
+          id?: string
+          payload?: Json
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      grammar_logs: {
+        Row: {
+          answer: string
+          answered_at: string
+          attempt: number
+          construction: string | null
+          correct: boolean
+          exercise_id: string
+          id: string
+          kind: string
+          response_ms: number | null
+          source: string
+          user_id: string
+        }
+        Insert: {
+          answer?: string
+          answered_at?: string
+          attempt?: number
+          construction?: string | null
+          correct: boolean
+          exercise_id: string
+          id: string
+          kind: string
+          response_ms?: number | null
+          source: string
+          user_id?: string
+        }
+        Update: {
+          answer?: string
+          answered_at?: string
+          attempt?: number
+          construction?: string | null
+          correct?: boolean
+          exercise_id?: string
+          id?: string
+          kind?: string
+          response_ms?: number | null
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      grammar_states: {
+        Row: {
+          construction: string
+          difficulty: number | null
+          due_date: string | null
+          last_reviewed_at: string | null
+          stability: number | null
+          user_id: string
+        }
+        Insert: {
+          construction: string
+          difficulty?: number | null
+          due_date?: string | null
+          last_reviewed_at?: string | null
+          stability?: number | null
+          user_id?: string
+        }
+        Update: {
+          construction?: string
+          difficulty?: number | null
+          due_date?: string | null
+          last_reviewed_at?: string | null
+          stability?: number | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      lessons: {
+        Row: {
+          analysis: Json | null
+          duration_s: number | null
+          id: string
+          started_at: string
+          status: string
+          topic: string | null
+          user_id: string
+        }
+        Insert: {
+          analysis?: Json | null
+          duration_s?: number | null
+          id?: string
+          started_at?: string
+          status?: string
+          topic?: string | null
+          user_id?: string
+        }
+        Update: {
+          analysis?: Json | null
+          duration_s?: number | null
+          id?: string
+          started_at?: string
+          status?: string
+          topic?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       study_sessions: {
         Row: {
           client_id: string | null
+          completed: boolean
+          construction: string | null
           correct: number
           created_at: string
           date: string
           duration: number
           id: string
           incorrect: number
+          kind: string
           user_id: string
           words_studied: number
         }
         Insert: {
           client_id?: string | null
+          completed?: boolean
+          construction?: string | null
           correct?: number
           created_at?: string
           date?: string
           duration?: number
           id?: string
           incorrect?: number
+          kind?: string
           user_id: string
           words_studied?: number
         }
         Update: {
           client_id?: string | null
+          completed?: boolean
+          construction?: string | null
           correct?: number
           created_at?: string
           date?: string
           duration?: number
           id?: string
           incorrect?: number
+          kind?: string
           user_id?: string
           words_studied?: number
         }

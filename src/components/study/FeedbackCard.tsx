@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { Word } from '@/types/word';
+import { Check, X } from 'lucide-react';
+import type { Word } from '@/types/word';
 import { formatTranslationsClean, stripAnnotations } from '@/lib/translation-utils';
 import { formatSeconds } from '@/lib/vocabulary';
-import { Button, Data, Hairline, ItalianText } from '@/components/vocale/Primitives';
+import { SpeakButton } from '@/components/grammar/Sentence';
+import { Button, ItalianText, TextAction } from '@/components/vocale/Primitives';
+import { cn } from '@/lib/utils';
 import AnswerDiff from './AnswerDiff';
 import CorrectionEditor from './CorrectionEditor';
+import WordScreen, { DutchPrompt, ItalianPrompt } from './WordScreen';
+import type { SessionFrame } from './WordScreen';
 
 type CorrectableMode = 'mc' | 'typed_nl_it' | 'typed_it_nl' | 'listen_type';
 
 interface FeedbackCardProps {
+  frame:       SessionFrame;
   word:        Word;
   /** Wat je typte of koos; leeg bij overslaan. */
   input:       string;
@@ -25,7 +31,7 @@ interface FeedbackCardProps {
 }
 
 export default function FeedbackCard({
-  word, input, mode, result, responseMs, intervalDays,
+  frame, word, input, mode, result, responseMs, intervalDays,
   corrected, onSave, onMarkCorrect, onContinue,
 }: FeedbackCardProps) {
   const [editing, setEditing] = useState(false);
@@ -33,99 +39,99 @@ export default function FeedbackCard({
 
   useEffect(() => {
     if (editing) return;
-    const timer = setTimeout(() => continueRef.current?.focus(), 300);
+    const timer = setTimeout(() => continueRef.current?.focus({ preventScroll: true }), 300);
     return () => clearTimeout(timer);
   }, [editing]);
 
-  // Bij IT→NL typte je het Nederlands; dan is de Italiaanse kant niet in geding.
-  const typedDutch = mode === 'typed_it_nl';
-  const correct = typedDutch
+  // Bij IT→NL en bij meerkeuze gaf je het Nederlands; dan is dat wat je terugziet.
+  const dutchAnswer = mode === 'typed_it_nl' || mode === 'mc';
+  const correct = mode === 'typed_it_nl'
     ? formatTranslationsClean(word.translation)
     : stripAnnotations(word.original);
+  const prompt = dutchAnswer
+    ? <ItalianPrompt word={word.original} />
+    : <DutchPrompt text={formatTranslationsClean(word.translation)} />;
 
   if (editing) {
     return (
-      <CorrectionEditor
-        word={word}
-        input={input}
-        typedDutch={typedDutch}
-        showUseMyAnswer={mode !== 'mc' && input.trim().length > 0}
-        onCancel={() => setEditing(false)}
-        onSave={(original, translation) => {
-          onSave(original, translation);
-          setEditing(false);
-        }}
-      />
+      <WordScreen frame={frame} label="Woord aanpassen" prompt={prompt}>
+        <CorrectionEditor
+          word={word}
+          input={input}
+          typedDutch={mode === 'typed_it_nl'}
+          showUseMyAnswer={mode !== 'mc' && input.trim().length > 0}
+          onCancel={() => setEditing(false)}
+          onSave={(original, translation) => {
+            onSave(original, translation);
+            setEditing(false);
+          }}
+        />
+      </WordScreen>
     );
   }
 
+  const good = result === 'correct';
+  const wrong = result === 'wrong';
+
   return (
-    <>
-      <h2 className="mb-5 text-[20px] font-semibold leading-[1.35] tracking-[-0.02em] text-ink">
-        {verdict(result, input, correct, corrected)}
-      </h2>
-
-      <div className="rounded-card bg-card p-5">
-        <div className="flex items-baseline gap-4 py-2">
-          <span className="w-[42px] flex-none text-[12px] font-medium tracking-[0.02em] text-ink-weak">jij</span>
-          <div className={`text-[30px] font-medium tracking-[-0.01em] ${result === 'wrong' ? 'text-ink-weak' : 'text-ink'}`}>
-            <AnswerDiff input={input} correct={correct} result={result === 'correct' ? 'almost' : result} />
+    <WordScreen frame={frame} label="Nagekeken" prompt={prompt}>
+      <div className="rise" role="status">
+        <div className={cn('rounded-sign p-4 sm:p-5', good ? 'bg-goed-tint' : wrong ? 'bg-fout-tint' : 'bg-giallo/35')}>
+          <div className="flex items-center gap-3">
+            <span className={cn('grid h-9 w-9 flex-none place-items-center rounded-full', good ? 'bg-goed text-sheet' : wrong ? 'bg-fout text-sheet' : 'bg-ink text-giallo')}>
+              {wrong ? <X className="h-5 w-5" strokeWidth={3.2} aria-hidden /> : <Check className="h-5 w-5" strokeWidth={3.2} aria-hidden />}
+            </span>
+            <h2 className="sign flex-1 text-xl">{verdict(result, input, correct, corrected)}</h2>
+            <SpeakButton text={stripAnnotations(word.original)} className="-my-2 -mr-1" />
           </div>
+
+          <dl className="mt-3 grid gap-2.5">
+            <div>
+              <dt className="text-sm text-ink-weak">{mode === 'mc' ? 'Jij koos' : 'Jij schreef'}</dt>
+              <dd className="text-xl font-medium">
+                {input
+                  ? mode === 'mc' ? input : <AnswerDiff input={input} correct={correct} result={wrong ? 'wrong' : 'almost'} />
+                  : <span className="text-ink-weak">niets</span>}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-ink-weak">Goed is</dt>
+              <dd className="text-2xl">
+                {mode === 'mc' ? <span className="sign">{formatTranslationsClean(word.translation)}</span>
+                  : dutchAnswer ? <span className="sign">{correct}</span>
+                    : <ItalianText>{correct}</ItalianText>}
+              </dd>
+            </div>
+          </dl>
+
+          {word.exampleSentence && <p lang="it" className="mt-3 border-t border-ink/15 pt-3 text-lg">{word.exampleSentence}</p>}
+          <p className="tabular mt-3 text-sm text-ink-weak">
+            {consequence(result, responseMs, intervalDays)}
+            {/* Na een correctie is de beoordeling opnieuw gemaakt; dat moet je kunnen zien. */}
+            {corrected && ' Het woord aangepast en opnieuw nagekeken.'}
+          </p>
         </div>
 
-        <div className="flex items-baseline gap-4 py-2">
-          <span className="w-[42px] flex-none text-[12px] font-medium tracking-[0.02em] text-ink-weak">juist</span>
-          {typedDutch ? (
-            <div className="text-[30px] font-medium tracking-[-0.01em] text-ink">{correct}</div>
-          ) : (
-            <ItalianText className="text-[34px] font-medium">{correct}</ItalianText>
-          )}
+        <Button ref={continueRef} className="mt-3" onClick={onContinue}>Verder</Button>
+        <div className="mt-1 flex flex-wrap justify-center gap-x-6">
+          {!good && input.trim().length > 0 && <TextAction onClick={onMarkCorrect}>Toch goed rekenen</TextAction>}
+          <TextAction onClick={() => setEditing(true)}>Aanpassen</TextAction>
         </div>
-
-        {word.exampleSentence && (
-          <>
-            <Hairline className="my-[14px]" />
-            <ItalianText className="block text-[19px] leading-[1.45] not-italic">
-              <span className="italic">{word.exampleSentence}</span>
-            </ItalianText>
-          </>
-        )}
-
-        <Data className="mt-[14px] block">{consequence(result, responseMs, intervalDays)}</Data>
-
-        {/* Na een correctie is de beoordeling opnieuw gemaakt; dat moet je kunnen zien. */}
-        {corrected && (
-          <Data className="mt-2 block">woord aangepast · beoordeling opnieuw gemaakt</Data>
-        )}
       </div>
-
-      {result !== 'correct' && input.trim().length > 0 && (
-        <Button variant="secondary" className="mt-[22px] h-[52px] text-[16px]" onClick={onMarkCorrect}>
-          Toch goed rekenen
-        </Button>
-      )}
-
-      <div className="mt-[9px] flex gap-[9px]">
-        <Button variant="quiet" className="w-auto flex-none px-5 text-[16px] font-medium" onClick={() => setEditing(true)}>
-          Aanpassen
-        </Button>
-        <Button ref={continueRef} className="flex-1" onClick={onContinue}>Verder</Button>
-      </div>
-    </>
+    </WordScreen>
   );
 }
 
-/** Twee tot vijf woorden, eindigend op een punt. Die punt maakt het vlak. */
 function verdict(
   result: 'correct' | 'almost' | 'wrong',
   input: string,
   correct: string,
   corrected: boolean,
 ): string {
-  if (corrected && result === 'correct') return 'Aangepast — nu goed gerekend.';
-  if (result === 'correct') return 'Goed gerekend.';
-  if (result === 'wrong')   return 'Nog niet.';
-  return accentsOnly(input, correct) ? 'Bijna — je mist het accent.' : 'Bijna.';
+  if (corrected && result === 'correct') return 'Aangepast, nu goed gerekend';
+  if (result === 'correct') return 'Goed gerekend';
+  if (result === 'wrong')   return 'Nog niet';
+  return accentsOnly(input, correct) ? 'Bijna, je mist het accent' : 'Bijna';
 }
 
 function consequence(
@@ -133,14 +139,9 @@ function consequence(
   responseMs: number | null,
   intervalDays: number,
 ): string {
-  const parts: string[] = [];
-  if (responseMs !== null) parts.push(formatSeconds(responseMs));
-  if (result === 'wrong') {
-    parts.push('telt als vergeten', 'terug in deze sessie');
-  } else {
-    parts.push(result === 'almost' ? 'telt als moeizaam' : 'telt als goed', `+${intervalDays} d`);
-  }
-  return parts.join(' · ');
+  const time = responseMs !== null ? ` Je deed er ${formatSeconds(responseMs)} over.` : '';
+  if (result === 'wrong') return `Komt straks in deze les terug.${time}`;
+  return `Komt over ${intervalDays} ${intervalDays === 1 ? 'dag' : 'dagen'} terug.${time}`;
 }
 
 const stripDiacritics = (s: string) =>

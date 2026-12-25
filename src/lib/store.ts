@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Word, UserStats, StudySession } from '@/types/word';
+import { advanceStreak, isCompleted, kindOf } from '@/lib/streak';
+import { rememberSessionMeta, sessionMetaFor } from '@/lib/session-meta';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import type { FsrsMode, FsrsState, FsrsReviewLog } from '@/lib/fsrs';
@@ -35,9 +37,6 @@ const DEFAULT_STATS: UserStats = {
   streakFreezes: 0,
   freezesEarnedAtStreak: 0,
 };
-
-const MAX_FREEZES    = 3;
-const FREEZE_INTERVAL = 10;
 
 /** Wachttijden tussen pogingen bij een tijdelijke (netwerk)fout. */
 const RETRY_DELAYS = [400, 1200, 3000];
@@ -157,7 +156,12 @@ function statsToRow(userId: string, stats: UserStats) {
   };
 }
 
+/**
+ * Kent de database `kind` nog niet, dan staat op dit toestel wel wat voor les het
+ * was. Zo blijft de route van vandaag kloppen voordat de migratie gedraaid is.
+ */
 function dbToSession(row: any): StudySession {
+  const local = row.kind === undefined ? sessionMetaFor(row.user_id, row.id) : undefined;
   return {
     id: row.id,
     date: row.date,
@@ -165,7 +169,18 @@ function dbToSession(row: any): StudySession {
     correct: row.correct,
     incorrect: row.incorrect,
     duration: row.duration,
+    kind: row.kind ?? local?.kind ?? 'words',
+    construction: row.construction ?? local?.construction ?? null,
+    completed: row.completed ?? local?.completed ?? true,
   };
+}
+
+/** Een sessie die nog onderweg is, krijgt een tijdelijk id tot de rij er staat. */
+const localSessionId = (clientId: string) => `local:${clientId}`;
+
+function pendingToSession(pending: PendingSession): StudySession {
+  const { clientId, ...session } = pending;
+  return { ...session, id: localSessionId(clientId) };
 }
 
 function dbToReviewLog(row: any): ReviewLogRow {
@@ -207,6 +222,10 @@ export function useWordStore() {
   const [reviewLogs, setReviewLogs] = useState<ReviewLogRow[]>([]);
   const [userId, setUserId]     = useState<string | null>(null);
   const [loading, setLoading]   = useState(true);
+  /** Het eerste laden is mislukt: er is niets om op te oefenen of te tonen. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** Eén keer volledig geladen; daarna is een mislukte verversing geen ramp. */
+  const loadedRef = useRef(false);
   const { toast } = useToast();
   /**
    * `loadAll` hangt in een effect-afhankelijkheid, dus moet stabiel zijn. Een
@@ -250,13 +269,24 @@ export function useWordStore() {
       duration:      pending.duration,
     };
 
+    const meta = {
+      kind:         kindOf(pending as unknown as StudySession),
+      construction: pending.construction ?? null,
+      completed:    pending.completed !== false,
+    };
+
     // client_id maakt opnieuw versturen idempotent: een sessie die al aankwam
     // maar waarvan het antwoord verloren ging, wordt geen tweede rij.
-    let res = await withRetry(() => supabase
+    const upsert = (row: typeof base & Partial<typeof meta>) => withRetry(() => supabase
       .from('study_sessions')
-      .upsert({ ...base, client_id: pending.clientId }, { onConflict: 'user_id,client_id' })
+      .upsert({ ...row, client_id: pending.clientId }, { onConflict: 'user_id,client_id' })
       .select()
       .maybeSingle());
+
+    let res = await upsert({ ...base, ...meta });
+    // Kent de database de soort les nog niet, dan is een kalere rij beter dan geen.
+    const withoutKind = needsColumnFallback(res.error, 'kind', 'construction', 'completed');
+    if (withoutKind) res = await upsert(base);
 
     if (res.error && needsClientIdFallback(res.error)) {
       res = await withRetry(() => supabase
@@ -272,16 +302,22 @@ export function useWordStore() {
     }
 
     unqueuePendingSession(uid, pending.clientId);
-    return res.data ? dbToSession(res.data) : null;
+    if (!res.data) return null;
+    const row = res.data as { id: string };
+    if (withoutKind) rememberSessionMeta(uid, row.id, meta);
+    return { ...dbToSession({ ...row, user_id: uid }), ...meta };
   }, []);
 
-  const mergeSessions = useCallback((incoming: StudySession[]) => {
+  /** `replaces` ruimt de tijdelijke versie op zodra de echte rij er is. */
+  const mergeSessions = useCallback((incoming: StudySession[], replaces: string[] = []) => {
     if (incoming.length === 0) return;
     setSessions(prev => {
-      const known = new Set(prev.map(s => s.id));
+      const gone  = new Set(replaces);
+      const kept  = gone.size > 0 ? prev.filter(s => !gone.has(s.id)) : prev;
+      const known = new Set(kept.map(s => s.id));
       const fresh = incoming.filter(s => !known.has(s.id));
-      if (fresh.length === 0) return prev;
-      return [...fresh, ...prev].sort((a, b) => b.date.localeCompare(a.date));
+      if (fresh.length === 0 && kept.length === prev.length) return prev;
+      return [...fresh, ...kept].sort((a, b) => b.date.localeCompare(a.date));
     });
   }, []);
 
@@ -293,11 +329,14 @@ export function useWordStore() {
     if (queued.length === 0) return;
 
     const delivered: StudySession[] = [];
+    const replaced: string[] = [];
     for (const pending of queued) {
       const saved = await sendPendingSession(uid, pending);
-      if (saved) delivered.push(saved);
+      if (!saved) continue;
+      delivered.push(saved);
+      replaced.push(localSessionId(pending.clientId));
     }
-    mergeSessions(delivered);
+    mergeSessions(delivered, replaced);
   }, [sendPendingSession, mergeSessions]);
 
   /**
@@ -344,22 +383,14 @@ export function useWordStore() {
     }
   }, [sendFsrsState]);
 
-  /**
-   * De voortgang is niet (volledig) binnen. Niet oefenen: elke beurt op een
-   * woord waarvan de state ontbreekt wordt als eerste beurt geboekt en zet de
-   * opgebouwde geschiedenis terug op drie dagen.
-   */
-  const warnStatesIncomplete = useCallback(() => {
-    toastRef.current({
-      title: 'Voortgang niet geladen',
-      description: 'Oefen nu niet — je geschiedenis zou overschreven worden. Probeer het later opnieuw.',
-      variant: 'destructive',
-    });
-  }, []);
-
   const loadAll = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setLoading(false); return; }
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (!user) {
+      // Ingelogd volgens dit toestel, maar de server is niet te bereiken.
+      if (userError && !loadedRef.current) setLoadFailed(true);
+      setLoading(false);
+      return;
+    }
     setUserId(user.id);
     userIdRef.current = user.id;
 
@@ -389,7 +420,13 @@ export function useWordStore() {
     if (sessionsRes.error) console.error('Laden sessies mislukt:', sessionsRes.error.message);
 
     if (wordsRes.data)    setWords(wordsRes.data.map(dbToWord));
-    if (sessionsRes.data) setSessions(sessionsRes.data.map(dbToSession));
+    if (sessionsRes.data) {
+      // Wat nog niet verstuurd is telt gewoon mee: je hebt die les wel gedaan.
+      setSessions([
+        ...readPendingSessions(user.id).map(pendingToSession),
+        ...sessionsRes.data.map(dbToSession),
+      ].sort((a, b) => b.date.localeCompare(a.date)));
+    }
     if (logsRes.data)     setReviewLogs(logsRes.data.map(dbToReviewLog));
 
     if (statsRes.data) {
@@ -411,19 +448,27 @@ export function useWordStore() {
     }
 
     // Zonder states lijkt de hele woordenschat gloednieuw, en overschrijft een
-    // sessie de echte geschiedenis. Een half geladen kaart doet dat net zo goed,
-    // alleen voor minder woorden — dus geldt dezelfde waarschuwing.
+    // sessie de echte geschiedenis: elke beurt wordt dan als eerste beurt geboekt
+    // en zet het woord terug op drie dagen. Een half geladen kaart doet dat net
+    // zo goed, alleen voor minder woorden. Dus: niet oefenen tot hij er is.
+    const statesComplete = !fsrsRes.error && isComplete(fsrsRes);
     if (fsrsRes.error) {
       console.error('Laden FSRS-states mislukt:', fsrsRes.error.message);
-      warnStatesIncomplete();
-    } else if (!isComplete(fsrsRes)) {
+    } else if (!statesComplete) {
       console.error(
         `Laden FSRS-states onvolledig: ${fsrsRes.data?.length ?? 0} van ${fsrsRes.total}`,
       );
-      warnStatesIncomplete();
     }
 
-    if (fsrsRes.data) {
+    if (statesComplete && !wordsRes.error && !sessionsRes.error && !statsRes.error) {
+      loadedRef.current = true;
+      setLoadFailed(false);
+    } else if (!loadedRef.current) {
+      setLoadFailed(true);
+    }
+
+    // Een halve verversing mag een volledige kaart niet vervangen.
+    if (fsrsRes.data && (statesComplete || !loadedRef.current)) {
       const map: FsrsStatesMap = {};
       for (const row of fsrsRes.data) {
         const { cardId, mode, state } = dbToFsrsState(row);
@@ -436,7 +481,12 @@ export function useWordStore() {
     setLoading(false);
     void flushPendingSessions();
     void flushPendingFsrsStates();
-  }, [applyStats, flushPendingSessions, flushPendingFsrsStates, warnStatesIncomplete]);
+  }, [applyStats, flushPendingSessions, flushPendingFsrsStates]);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    await loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     loadAll();
@@ -448,6 +498,8 @@ export function useWordStore() {
         setUserId(null);
         userIdRef.current = null;
         statsLoadedRef.current = false;
+        loadedRef.current = false;
+        setLoadFailed(false);
         dirtyStatsRef.current.clear();
         setWords([]);
         applyStats(DEFAULT_STATS);
@@ -463,7 +515,7 @@ export function useWordStore() {
   // Zodra de verbinding terug is of de app weer op de voorgrond komt: alsnog
   // versturen wat er blijven staan is.
   useEffect(() => {
-    const retry = () => { void flushPendingSessions(); };
+    const retry = () => { void (loadedRef.current ? flushPendingSessions() : loadAll()); };
     const onVisible = () => { if (document.visibilityState === 'visible') retry(); };
     window.addEventListener('online', retry);
     document.addEventListener('visibilitychange', onVisible);
@@ -471,10 +523,11 @@ export function useWordStore() {
       window.removeEventListener('online', retry);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [flushPendingSessions]);
+  }, [flushPendingSessions, loadAll]);
 
-  const addWords = useCallback(async (newWords: Omit<Word, 'id'>[]) => {
-    if (!userId) return;
+  /** Geeft terug of het gelukt is; het toevoegscherm houdt de lijst anders vast. */
+  const addWords = useCallback(async (newWords: Omit<Word, 'id'>[]): Promise<boolean> => {
+    if (!userId) return false;
     const rows = newWords.map(w => ({
       user_id: userId,
       original: w.original,
@@ -495,9 +548,10 @@ export function useWordStore() {
     const { data, error } = await supabase.from('words').insert(rows).select();
     if (error) {
       toast({ title: 'Fout bij opslaan', description: error.message, variant: 'destructive' });
-      return;
+      return false;
     }
     if (data) setWords(prev => [...data.map(dbToWord), ...prev]);
+    return true;
   }, [userId, toast]);
 
   const updateWord = useCallback(async (id: string, updates: Partial<Word>) => {
@@ -701,53 +755,37 @@ export function useWordStore() {
     return write;
   }, [applyStats, ensureStatsLoaded, toast]);
 
+  /**
+   * De dagreeks één stap verder zetten. Wordt alleen aangeroepen als er een les is
+   * afgemaakt; één kaart aantikken is geen dag.
+   */
   const updateStreak = useCallback(async () => {
-    const today      = localDateKey(0);
-    const yesterday  = localDateKey(1);
-    const twoDaysAgo = localDateKey(2);
-
     // Lees uit de ref, niet uit de closure: deze callback wordt vanuit oude
     // renders en vanuit setTimeout aangeroepen. Met een verouderde snapshot
     // werd de streak op een oude waarde herberekend of onnodig opnieuw gezet.
-    const newStats = { ...statsRef.current };
-    if (newStats.lastStudyDate === today) return;
-
-    let newStreak: number;
-    let freezeUsed  = false;
-    let newFreezes  = newStats.streakFreezes;
-
-    if (newStats.lastStudyDate === yesterday) {
-      newStreak = newStats.currentStreak + 1;
-    } else if (newStats.lastStudyDate === twoDaysAgo && newStats.streakFreezes > 0) {
-      newStreak  = newStats.currentStreak + 1;
-      newFreezes = newStats.streakFreezes - 1;
-      freezeUsed = true;
-    } else {
-      newStreak = 1;
-    }
-
-    let newEarnedAt  = newStats.freezesEarnedAtStreak;
-    let freezeEarned = false;
-    const milestone  = Math.floor(newStreak / FREEZE_INTERVAL) * FREEZE_INTERVAL;
-    if (milestone > 0 && milestone > newStats.freezesEarnedAtStreak && newFreezes < MAX_FREEZES) {
-      newFreezes   = Math.min(newFreezes + 1, MAX_FREEZES);
-      newEarnedAt  = milestone;
-      freezeEarned = true;
-    } else if (milestone > newStats.freezesEarnedAtStreak) {
-      newEarnedAt = milestone;
-    }
-    if (newStreak < newStats.freezesEarnedAtStreak) newEarnedAt = 0;
+    const step = advanceStreak(statsRef.current, localDateKey(0));
+    if (!step) return;
 
     await updateStats({
-      currentStreak:        newStreak,
-      longestStreak:        Math.max(newStats.longestStreak, newStreak),
-      lastStudyDate:        today,
-      streakFreezes:        newFreezes,
-      freezesEarnedAtStreak: newEarnedAt,
+      currentStreak:        step.streak,
+      longestStreak:        step.longest,
+      lastStudyDate:        localDateKey(0),
+      streakFreezes:        step.scioperi,
+      freezesEarnedAtStreak: step.earnedAt,
     });
 
-    if (freezeUsed)  toast({ title: '❄️ Streak freeze gebruikt!', description: `Je streak loopt door. Je hebt nog ${newFreezes} freeze${newFreezes === 1 ? '' : 's'} over.` });
-    if (freezeEarned) toast({ title: '❄️ Freeze verdiend!',       description: `${newStreak} dagen streak — je hebt nu ${newFreezes} freeze${newFreezes === 1 ? '' : 's'}.` });
+    if (step.used > 0) {
+      toast({
+        title: 'Sciopero ingezet',
+        description: `${step.used === 1 ? 'De gemiste dag telt' : `De ${step.used} gemiste dagen tellen`} als vrij. Je reeks loopt door, met nog ${step.scioperi} vrije ${step.scioperi === 1 ? 'dag' : 'dagen'} over.`,
+      });
+    }
+    if (step.earned) {
+      toast({
+        title: 'Vrije dag verdiend',
+        description: `${step.streak} dagen op rij. Je hebt nu ${step.scioperi} sciopero${step.scioperi === 1 ? '' : "'s"} achter de hand.`,
+      });
+    }
   }, [updateStats, toast]);
 
   const addSession = useCallback(async (session: Omit<StudySession, 'id'>) => {
@@ -759,10 +797,12 @@ export function useWordStore() {
     // bij de volgende start alsnog verstuurd in plaats van verloren te gaan.
     const pending: PendingSession = { ...session, clientId: makeClientId() };
     queuePendingSession(uid, pending);
+    // Meteen zichtbaar, ook zonder verbinding: de halte op de route is gedaan.
+    mergeSessions([pendingToSession(pending)]);
 
     const saved = await sendPendingSession(uid, pending);
     if (saved) {
-      mergeSessions([saved]);
+      mergeSessions([saved], [localSessionId(pending.clientId)]);
     } else {
       toast({
         title: 'Les nog niet opgeslagen',
@@ -772,18 +812,19 @@ export function useWordStore() {
 
     // Tellers bijwerken vanuit de ref: `stats` uit de closure kon achterlopen
     // waardoor het totaal terugsprong naar een oudere waarde.
+    const learned = kindOf(session as StudySession) === 'words' ? session.correct : 0;
     await updateStats({
       totalSessions:     statsRef.current.totalSessions + 1,
-      totalWordsLearned: statsRef.current.totalWordsLearned + session.correct,
+      totalWordsLearned: statsRef.current.totalWordsLearned + learned,
     });
 
-    // Een afgeronde les telt altijd voor de streak, ook als het per kaart
-    // wegschrijven eerder mislukte.
-    await updateStreak();
+    // Alleen een afgemaakte les telt voor de reeks. Halverwege weggaan wordt wel
+    // bewaard, maar is geen gestempelde dag.
+    if (isCompleted(session as StudySession)) await updateStreak();
   }, [sendPendingSession, mergeSessions, updateStats, updateStreak, toast]);
 
   return {
-    words, stats, sessions, fsrsStates, reviewLogs, userId, loading,
+    words, stats, sessions, fsrsStates, reviewLogs, userId, loading, loadFailed, reload,
     addWords, updateWord, deleteWord,
     upsertFsrsState, addReviewLog,
     updateStats, updateStreak, addSession, flushPendingSessions,

@@ -1,5 +1,5 @@
 /**
- * Wat je typte, met het verschil eronder gestreept in tangerine. Bij 'bijna'
+ * Wat je typte, met het verschil eronder gestreept in rood. Bij 'bijna'
  * alleen de afwijkende tekens; bij 'nog niet' het hele woord — daar valt niets
  * meer aan te wijzen.
  */
@@ -10,8 +10,6 @@ export default function AnswerDiff({
   correct: string;
   result:  'almost' | 'wrong';
 }) {
-  if (!input) return <span className="text-ink-weak">—</span>;
-
   if (result === 'wrong') {
     return <Marked>{input}</Marked>;
   }
@@ -28,7 +26,7 @@ export default function AnswerDiff({
 }
 
 function Marked({ children }: { children: React.ReactNode }) {
-  return <span className="border-b-[3px] border-lapsed">{children}</span>;
+  return <span className="underline decoration-fout decoration-[3px] underline-offset-[5px]">{children}</span>;
 }
 
 /**

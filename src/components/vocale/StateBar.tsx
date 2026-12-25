@@ -1,45 +1,40 @@
-import { Data } from './Primitives';
 import type { StateCounts } from '@/lib/vocabulary';
+import { cn } from '@/lib/utils';
 
 /**
- * De toestandsbalk — het enige diagram op het overzicht. Vier vlakken die
- * samen de hele woordenschat dekken; de breedte is het aantal woorden.
- * Kleur codeert toestand, niets anders.
+ * Hoe je woordenschat erbij staat, als één balk van vier vakken. De breedte is
+ * het aantal woorden; naam en aantal staan eronder, dus de kleur hoeft het niet
+ * alleen te dragen.
  */
 const SEGMENTS = [
-  { key: 'lapsed',   label: 'wankel', bg: 'bg-lapsed',   fg: 'text-white' },
-  { key: 'active',   label: 'actief', bg: 'bg-active',   fg: 'text-ink'   },
-  { key: 'anchored', label: 'vast',   bg: 'bg-ink',      fg: 'text-white' },
-  { key: 'new',      label: 'nieuw',  bg: 'bg-steel',    fg: 'text-ink'   },
+  { key: 'lapsed',   label: 'wankel', bg: 'bg-fout' },
+  { key: 'active',   label: 'actief', bg: 'bg-arancio' },
+  { key: 'anchored', label: 'vast',   bg: 'bg-ink' },
+  { key: 'new',      label: 'nieuw',  bg: 'bg-steel' },
 ] as const;
 
+export const STATE_FILL = Object.fromEntries(SEGMENTS.map(s => [s.key, s.bg])) as Record<typeof SEGMENTS[number]['key'], string>;
+export const STATE_LABEL = Object.fromEntries(SEGMENTS.map(s => [s.key, s.label])) as Record<typeof SEGMENTS[number]['key'], string>;
+
 export default function StateBar({ counts }: { counts: StateCounts }) {
-  const present = SEGMENTS.filter(s => counts[s.key] > 0);
-  if (present.length === 0) return null;
-
-  const anchoredShare = counts.total > 0 ? Math.round((counts.anchored / counts.total) * 100) : 0;
-
+  if (counts.total === 0) return null;
   return (
     <div>
-      <div className="flex h-[68px] gap-[3px]">
-        {present.map((segment, i) => (
-          <div
-            key={segment.key}
-            className={
-              `flex min-w-[36px] items-end overflow-hidden px-[9px] py-2 ` +
-              `font-mono text-[11.5px] ${segment.bg} ${segment.fg} ` +
-              `${i === 0 ? 'rounded-l-[5px]' : ''} ${i === present.length - 1 ? 'rounded-r-[5px]' : ''}`
-            }
-            style={{ flex: counts[segment.key] }}
-          >
-            {counts[segment.key]}
-          </div>
+      <div className="flex h-[44px] gap-[2px] overflow-hidden rounded-bar" aria-hidden>
+        {SEGMENTS.filter(s => counts[s.key] > 0).map(s => (
+          <div key={s.key} className={cn('min-w-[8px]', s.bg)} style={{ flex: counts[s.key] }} />
         ))}
       </div>
-      <div className="mt-[9px] flex justify-between">
-        <Data className="text-[11px]">{present[0].label}</Data>
-        <Data className="text-[11px]">{anchoredShare}% vast · {counts.total} woorden</Data>
-      </div>
+      <dl className="mt-3 grid grid-cols-4 gap-2">
+        {SEGMENTS.map(s => (
+          <div key={s.key}>
+            <dt className="flex items-center gap-1.5 text-sm text-ink-weak">
+              <span className={cn('h-2.5 w-2.5 flex-none rounded-[3px]', s.bg)} aria-hidden />{s.label}
+            </dt>
+            <dd className="sign text-xl">{counts[s.key]}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

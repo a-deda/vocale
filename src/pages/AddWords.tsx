@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useStore } from '@/components/StoreProvider';
 import { useToast } from '@/hooks/use-toast';
-import { hasTranslation, mergeTranslation } from '@/lib/translation-utils';
+import { formatTranslationsClean, hasTranslation, mergeTranslation, stripAnnotations } from '@/lib/translation-utils';
 import { validateWordPair, WordWarning } from '@/lib/word-validation';
 import { Word } from '@/types/word';
-import { Button, Data, ItalianText, Label, Screen } from '@/components/vocale/Primitives';
+import Choice from '@/components/vocale/Choice';
+import { FIELD, PLAIN_TYPING } from '@/components/vocale/Input';
+import { BackHeader, Button, IconButton, ItalianText, Label, Screen } from '@/components/vocale/Primitives';
+import { useBack } from '@/lib/use-back';
+import { cn } from '@/lib/utils';
+import { parseWordLines } from '@/lib/word-lines';
 
 interface PendingWord {
   original:       string;
@@ -16,13 +22,14 @@ interface PendingWord {
 }
 
 export default function AddWords() {
-  const navigate = useNavigate();
+  const back = useBack('/woorden');
   const { words, addWords, updateWord, autoTranslate } = useStore();
   const { toast } = useToast();
 
   const [input, setInput]     = useState('');
   const [autoOn, setAutoOn]   = useState(true);
   const [pending, setPending] = useState<PendingWord[]>([]);
+  const [saving, setSaving]   = useState(false);
 
   // Een import komt hier binnen als kale regels; bevestigen gebeurt gewoon hier.
   const { state } = useLocation() as { state: { prefill?: string } | null };
@@ -30,20 +37,16 @@ export default function AddWords() {
     if (state?.prefill) setInput(state.prefill);
   }, [state?.prefill]);
 
-  const lineCount = input.split('\n').filter(l => l.trim()).length;
+  const lineCount = parseWordLines(input).length;
 
   const handleAdd = async () => {
-    const lines = input.split('\n').map(l => l.trim()).filter(Boolean);
+    const lines = parseWordLines(input);
     if (lines.length === 0) return;
 
     const fresh: PendingWord[] = [];
     const merged: string[] = [];
 
-    for (const line of lines) {
-      const [rawOriginal = '', rawTranslation = ''] = line.split(/[-–—=:,]\s*/);
-      const original    = rawOriginal.trim();
-      const translation = rawTranslation.trim();
-
+    for (const { original, translation } of lines) {
       const existing = words.find(w => w.original.toLowerCase().trim() === original.toLowerCase());
       if (existing) {
         if (translation && !hasTranslation(existing.translation, translation)) {
@@ -57,18 +60,21 @@ export default function AddWords() {
       fresh.push({
         original,
         translation,
-        autoTranslated: !translation,
+        autoTranslated: !translation && autoOn,
         translating:    !translation && autoOn,
         warnings:       translation ? validateWordPair(original, translation) : [],
       });
     }
 
     if (merged.length > 0) {
-      toast({ title: 'Vertalingen samengevoegd', description: merged.join(' · ') });
+      toast({ title: 'Vertaling erbij gezet', description: merged.join(', ') });
+    } else if (fresh.length === 0) {
+      toast({ title: 'Deze woorden heb je al' });
     }
     setInput('');
     if (fresh.length === 0) return;
-    setPending(fresh);
+    // Wat er nog lag blijft staan; een tweede lijst mag de eerste niet wissen.
+    setPending(prev => [...prev.filter(p => !fresh.some(f => f.original.toLowerCase() === p.original.toLowerCase())), ...fresh]);
 
     if (!autoOn) return;
     const toTranslate = fresh.filter(p => !p.translation).map(p => p.original);
@@ -93,9 +99,12 @@ export default function AddWords() {
     }
   };
 
-  const confirmAll = () => {
+  const isReady = (p: PendingWord) => !!p.original.trim() && !!p.translation.trim() && !p.translating;
+  const readyCount = pending.filter(isReady).length;
+
+  const confirmAll = async () => {
     const ready: Omit<Word, 'id'>[] = pending
-      .filter(p => p.original && p.translation && !p.translating)
+      .filter(isReady)
       .map(p => ({
         original:          p.original.trim(),
         translation:       p.translation.trim(),
@@ -109,8 +118,12 @@ export default function AddWords() {
         consecutiveErrors: 0,
       }));
     if (ready.length === 0) return;
-    void addWords(ready);
-    setPending([]);
+    setSaving(true);
+    const saved = await addWords(ready);
+    setSaving(false);
+    if (!saved) return;
+    setPending(prev => prev.filter(p => !isReady(p)));
+    toast({ title: ready.length === 1 ? '1 woord bewaard' : `${ready.length} woorden bewaard` });
   };
 
   const editPending = (index: number, field: 'original' | 'translation', value: string) => {
@@ -128,96 +141,90 @@ export default function AddWords() {
 
   return (
     <Screen>
-      <div className="mb-[22px] flex items-center justify-between">
-        <button onClick={() => navigate('/menu')} aria-label="Terug" className="text-[20px] leading-none text-ink">←</button>
-        <Data className="text-[13px]">{words.length} woorden</Data>
-      </div>
-
-      <h1 className="mb-[6px] text-[30px] font-bold tracking-[-0.02em] text-ink">Woorden toevoegen</h1>
-      <p className="mb-[18px] text-[15px] text-ink-weak">Eén per regel. Vertaling erachter mag, hoeft niet.</p>
-
-      <textarea
-        value={input}
-        onChange={e => setInput(e.target.value)}
-        rows={4}
-        placeholder={'effimero\nla resilienza - veerkracht\nluminescente'}
-        className="w-full resize-none rounded-card bg-card px-5 py-[18px] text-[19px] leading-[1.6] text-ink caret-[#D19C1D] outline-none placeholder:text-steel focus:shadow-[inset_0_0_0_2px_#D19C1D]"
+      <BackHeader
+        onBack={back} label="Woorden" title="Woorden toevoegen"
+        sub="Eén per regel. Een vertaling erachter mag, hoeft niet."
       />
 
-      <div className="mt-4 flex items-center justify-between">
-        <span className="text-[15px] text-ink-weak">automatisch vertalen</span>
-        {/* Een aan/uit-segment, geen switch: die kent het designsysteem niet. */}
-        <div className="flex rounded-full bg-card p-[3px]">
-          {([true, false] as const).map(on => (
-            <button
-              key={String(on)}
-              onClick={() => setAutoOn(on)}
-              className={
-                `rounded-full px-4 py-[7px] text-[14px] transition-colors duration-[120ms] ` +
-                `${autoOn === on ? 'bg-active font-semibold text-ink' : 'font-medium text-ink-weak'}`
-              }
-            >
-              {on ? 'aan' : 'uit'}
-            </button>
-          ))}
-        </div>
+      <label htmlFor="woorden" className="sr-only">Woorden, één per regel</label>
+      <textarea
+        id="woorden" lang="it" value={input} onChange={e => setInput(e.target.value)}
+        rows={Math.min(12, Math.max(4, input.split('\n').length))}
+        placeholder={'effimero\nla resilienza - veerkracht\npiano - langzaam; zachtjes'}
+        {...PLAIN_TYPING}
+        className={cn(FIELD, 'block resize-none py-3.5 text-lg leading-relaxed')}
+      />
+
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <span>Vertaling erbij zoeken</span>
+        <Choice
+          label="Vertaling erbij zoeken" className="w-[148px]" value={autoOn} onChange={on => setAutoOn(on === true)}
+          options={[{ value: true, label: 'aan' }, { value: false, label: 'uit' }]}
+        />
       </div>
 
-      <Button className="mt-[18px]" disabled={lineCount === 0} onClick={handleAdd}>
-        Toevoegen — {lineCount} {lineCount === 1 ? 'woord' : 'woorden'}
+      <Button className="mt-4" disabled={lineCount === 0} onClick={handleAdd}>
+        {lineCount === 0 ? 'Verder' : `Verder met ${lineCount} ${lineCount === 1 ? 'woord' : 'woorden'}`}
       </Button>
 
       {pending.length > 0 && (
-        <>
-          <Label className="mb-[10px] mt-[26px]">te bevestigen · {pending.length}</Label>
-          <div className="rounded-card bg-card px-5 py-[6px]">
+        <section className="mt-8">
+          <Label>Nog even nakijken</Label>
+          <p className="mt-0.5 text-sm text-ink-weak">Klopt de vertaling? Daarna gaan ze je bank in.</p>
+          <ul className="mt-3 divide-y divide-hair rounded-sign bg-sheet pl-3 pr-1">
             {pending.map((word, i) => (
-              <div
-                key={i}
-                className={`py-[13px] ${i < pending.length - 1 ? 'border-b border-[rgba(139,158,183,0.45)]' : ''}`}
-              >
-                <div className="flex items-baseline gap-[10px]">
+              <li key={i} className="flex items-center gap-1 py-2.5">
+                <div className="min-w-0 flex-1">
                   <input
-                    value={word.original}
+                    lang="it" value={word.original} aria-label={`Italiaans, woord ${i + 1}`} {...PLAIN_TYPING}
                     onChange={e => editPending(i, 'original', e.target.value)}
-                    className="min-w-0 flex-1 bg-transparent font-italian text-[19px] text-ink outline-none"
+                    className="italian h-11 w-full rounded-key bg-transparent px-2 text-lg"
                   />
                   {word.translating ? (
-                    <Data className="flex-1">vertalen…</Data>
+                    <span className="block px-2 text-sm text-ink-weak" role="status">vertaling zoeken</span>
                   ) : (
                     <input
-                      value={word.translation}
+                      value={word.translation} aria-label={`Nederlands, woord ${i + 1}`} placeholder="vertaling" {...PLAIN_TYPING}
                       onChange={e => editPending(i, 'translation', e.target.value)}
-                      placeholder="vertaling"
-                      className="min-w-0 flex-1 bg-transparent text-[15px] text-ink-weak outline-none placeholder:text-steel"
+                      className={cn(
+                        'h-11 w-full rounded-key bg-paper px-2 text-base placeholder:text-ink-weak',
+                        !word.translation.trim() && 'shadow-[inset_0_0_0_2px_oklch(var(--fout))]',
+                      )}
                     />
                   )}
-                  {word.autoTranslated && !word.translating ? (
-                    <span className="rounded-bar border border-[rgba(139,158,183,0.6)] px-1 font-mono text-[10px] text-ink-weak">ai</span>
-                  ) : (
-                    <span className="w-[22px]" />
-                  )}
+                  {word.warnings.map((warning, w) => (
+                    <p key={w} className="mt-1.5 px-2 text-sm font-semibold">{warning.message}</p>
+                  ))}
                 </div>
-                {word.warnings.map((warning, w) => (
-                  <div key={w} className="mt-2 font-mono text-[11px] text-lapsed">{warning.message}</div>
-                ))}
-              </div>
+                <IconButton label={`Laat ${word.original || 'dit woord'} weg`} onClick={() => setPending(prev => prev.filter((_, n) => n !== i))}>
+                  <X className="h-5 w-5 text-ink-weak" strokeWidth={2.4} aria-hidden />
+                </IconButton>
+              </li>
             ))}
-          </div>
-
-          <Button variant="secondary" className="mt-4" disabled={stillTranslating} onClick={confirmAll}>
-            Alles bevestigen
+          </ul>
+          <Button className="mt-4" disabled={stillTranslating || saving || readyCount === 0} onClick={() => void confirmAll()}>
+            {readyCount === 1 ? '1 woord bewaren' : `${readyCount} woorden bewaren`}
           </Button>
-        </>
+          {!stillTranslating && readyCount < pending.length && (
+            <p className="mt-2 text-sm text-ink-weak">
+              {pending.length - readyCount === 1 ? 'Eén woord mist' : `${pending.length - readyCount} woorden missen`} nog een vertaling en {pending.length - readyCount === 1 ? 'blijft' : 'blijven'} hier staan.
+            </p>
+          )}
+        </section>
       )}
 
       {pending.length === 0 && words.length > 0 && (
-        <div className="mt-[26px]">
-          <Label className="mb-[10px]">laatst toegevoegd</Label>
-          <ItalianText className="text-[17px] leading-[1.55]">
-            {words.slice(0, 3).map(w => w.original).join(' · ')}
-          </ItalianText>
-        </div>
+        <section className="mt-8">
+          <Label>Laatst toegevoegd</Label>
+          <ul className="mt-2 divide-y divide-hair rounded-sign bg-sheet px-4">
+            {words.slice(0, 5).map(w => (
+              <li key={w.id} className="flex items-baseline justify-between gap-3 py-2.5">
+                <ItalianText className="min-w-0 break-words">{stripAnnotations(w.original)}</ItalianText>
+                <span className="min-w-0 break-words text-right text-sm text-ink-weak">{formatTranslationsClean(w.translation)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </Screen>
   );

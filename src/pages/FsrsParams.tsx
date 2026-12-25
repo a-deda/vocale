@@ -1,74 +1,73 @@
-import { useNavigate } from 'react-router-dom';
 import {
   ANCHOR_DAYS, DESIRED_RETENTION, LAPSED_RETRIEVABILITY, MAX_INTERVAL_DAYS,
   SPEED_SWING, THINK_FAST_MS, THINK_NEUTRAL_MS, THINK_SLOW_MS, W,
 } from '@/lib/fsrs';
-import { Data, Label, Screen } from '@/components/vocale/Primitives';
+import { BackHeader, Label, Screen } from '@/components/vocale/Primitives';
+import { useBack } from '@/lib/use-back';
 
 /**
  * De parameters waarmee het algoritme rekent, uitgeschreven. Het algoritme is
- * zichtbaar, niet verborgen — maar de gewichten zijn geijkt, dus niet te wijzigen.
+ * zichtbaar, niet verborgen, maar de gewichten zijn geijkt en dus niet te wijzigen.
  */
 export default function FsrsParams() {
-  const navigate = useNavigate();
-
+  const back = useBack('/menu');
   return (
     <Screen>
-      <div className="mb-[22px] flex items-center justify-between">
-        <button onClick={() => navigate('/menu')} aria-label="Terug" className="text-[20px] leading-none text-ink">←</button>
-        <Data className="text-[13px]">FSRS-5</Data>
+      <BackHeader onBack={back} title="Hoe de planning rekent" />
+      <div className="grid gap-8">
+        <p className="max-w-[62ch]">
+          Vocale plant met FSRS-5. Voor elk woord en elke constructie schat het hoe lang je het nog weet, en het laat iets
+          terugkomen op de dag dat je kans om het te weten naar {Math.round(DESIRED_RETENTION * 100)}% zakt.
+        </p>
+
+        <section>
+          <Label>Drempels</Label>
+          <dl className="mt-2 divide-y divide-hair rounded-sign bg-sheet px-4">
+            <Line label="Gewenste kans dat je het weet">{Math.round(DESIRED_RETENTION * 100)}%</Line>
+            <Line label="Wankel onder">{Math.round(LAPSED_RETRIEVABILITY * 100)}%</Line>
+            <Line label="Vast vanaf">{ANCHOR_DAYS} dagen</Line>
+            <Line label="Langste tussenpoos">{MAX_INTERVAL_DAYS} dagen</Line>
+          </dl>
+        </section>
+
+        <section>
+          <Label>Denktijd</Label>
+          <p className="mt-0.5 max-w-[62ch] text-ink-weak">
+            De tijd tot je eerste toets, tikken telt niet mee. Snel weten schuift de beoordeling iets omhoog, lang zoeken iets
+            omlaag. Bij de eerste beurt op een woord telt hij niet.
+          </p>
+          <dl className="mt-3 divide-y divide-hair rounded-sign bg-sheet px-4">
+            <Line label="Moeiteloos tot">{THINK_FAST_MS / 1000} s</Line>
+            <Line label="Neutraal vanaf">{THINK_NEUTRAL_MS / 1000} s</Line>
+            <Line label="Met moeite vanaf">{THINK_SLOW_MS / 1000} s</Line>
+            <Line label="Grootste verschuiving">± {String(SPEED_SWING).replace('.', ',')}</Line>
+          </dl>
+        </section>
+
+        <section>
+          <Label>Gewichten</Label>
+          <p className="mt-0.5 max-w-[62ch] text-ink-weak">
+            De standaardwaarden van FSRS-5. Ze worden nog niet op jouw eigen antwoorden bijgesteld.
+          </p>
+          <dl className="tabular mt-3 grid grid-cols-2 gap-x-6 rounded-sign bg-sheet px-4 py-2 text-sm min-[380px]:grid-cols-3">
+            {W.map((weight, i) => (
+              <div key={i} className="flex justify-between py-1.5">
+                <dt className="text-ink-weak">w{i}</dt>
+                <dd className="font-semibold">{String(weight).replace('.', ',')}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
-
-      <h1 className="mb-[18px] text-[30px] font-bold tracking-[-0.02em] text-ink">FSRS-parameters</h1>
-
-      <div className="rounded-card bg-card px-5 py-[6px]">
-        <Line label="gewenste retentie" value={`${Math.round(DESIRED_RETENTION * 100)}%`} />
-        <Line label="drempel vervallen" value={`${Math.round(LAPSED_RETRIEVABILITY * 100)}%`} />
-        <Line label="drempel vast" value={`${ANCHOR_DAYS} d`} />
-        <Line label="langste interval" value={`${MAX_INTERVAL_DAYS} d`} last />
-      </div>
-
-      <Label className="mb-[10px] mt-[26px]">denktijd · bijstelling</Label>
-      <div className="rounded-card bg-card px-5 py-[6px]">
-        <Line label="moeiteloos tot" value={`${THINK_FAST_MS / 1000} s`} />
-        <Line label="neutraal vanaf" value={`${THINK_NEUTRAL_MS / 1000} s`} />
-        <Line label="met moeite vanaf" value={`${THINK_SLOW_MS / 1000} s`} />
-        <Line label="grootste zwaai" value={`± ${String(SPEED_SWING).replace('.', ',')}`} last />
-      </div>
-
-      <p className="mt-[14px] text-[15px] leading-[1.45] text-ink-weak">
-        Denktijd is de tijd tot je eerste toetsaanslag; tikken telt niet mee. Hij
-        verschuift de beoordeling hooguit met de zwaai rond 'goed', naar boven én
-        naar beneden. Bij de allereerste beurt op een woord telt hij niet mee —
-        die beurt zet het startpunt, en daar is één keer antwoorden te weinig
-        bewijs voor.
-      </p>
-
-      <Label className="mb-[10px] mt-[26px]">gewichten · w0–w18</Label>
-      <div className="rounded-card bg-card p-5">
-        <div className="grid grid-cols-3 gap-x-4 gap-y-2">
-          {W.map((weight, i) => (
-            <div key={i} className="flex justify-between">
-              <Data>w{i}</Data>
-              <Data className="text-ink">{weight}</Data>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <p className="mt-[26px] text-[15px] leading-[1.45] text-ink-weak">
-        Deze gewichten zijn de geijkte standaardwaarden van FSRS-5. Ze worden nog
-        niet op jouw eigen review-geschiedenis herberekend.
-      </p>
     </Screen>
   );
 }
 
-function Line({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className={`flex justify-between py-[17px] ${last ? '' : 'border-b border-[rgba(139,158,183,0.45)]'}`}>
-      <span className="text-[17px] font-medium text-ink">{label}</span>
-      <Data>{value}</Data>
+    <div className="flex items-baseline justify-between gap-4 py-3">
+      <dt>{label}</dt>
+      <dd className="tabular flex-none font-semibold">{children}</dd>
     </div>
   );
 }
