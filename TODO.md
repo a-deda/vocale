@@ -110,7 +110,7 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Fouten uit opgenomen lessen als oefening, plus zelf invullen
 - [x] Statistiek: ritme, tempo, in één keer goed, vast worden
 - [x] Migratie `20261224000000_add_grammar.sql` draaien in Supabase
-- [ ] Vier oudere kolommen toevoegen die in de database nog ontbreken: `client_id`, `effective_grade`, `input_medium`, `think_ms`
+- [x] Vier oudere kolommen toevoegen die in de database nog ontbraken: `client_id`, `effective_grade`, `input_medium`, `think_ms`
 - [x] Nagaan of Aiuto in hetzelfde project draait (README, stap 7): nee, het heeft een eigen project
 - [ ] Aiuto naar het project van Vocale verhuizen, met een andere naam voor zijn tabel `review_logs`
 - [ ] AI-variabelen in Vercel zetten en één keer echt proberen (README, stap 8)
