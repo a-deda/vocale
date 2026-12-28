@@ -18,7 +18,7 @@ Zinnen en woordenlijst zijn persoonlijk en horen in de database, niet in deze ma
 
 Er zijn twee soorten haken:
 
-- `[1:scatole]` hoort bij het eerste id in `word_ids`, `[2:pesanti]` bij het tweede. In de zin staat de vorm die daar past, niet de vorm uit de lijst.
+- `[1:scatole]` hoort bij het eerste id in `word_ids`, `[2:pesanti]` bij het tweede. In de zin staat de vorm die daar past, niet de vorm uit de lijst. Elk nummer staat één keer in het Italiaans. Valt een Nederlands werkwoord uit elkaar, dan krijgen beide delen hetzelfde nummer: `Ik [1:stap] bij de volgende halte [1:uit]`.
 - `{oggi|domani}` is een blok dat wisselt. Het eerste blok in het Italiaans hoort bij het eerste blok in het Nederlands, met evenveel keuzes in dezelfde volgorde.
 
 Een verzonnen voorbeeld:
