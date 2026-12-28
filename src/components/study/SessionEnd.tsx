@@ -1,80 +1,87 @@
-import { formatSeconds } from '@/lib/vocabulary';
-import type { StateCounts } from '@/lib/vocabulary';
-import StateBar from '@/components/vocale/StateBar';
-import { Button, Data, ItalianText, Label } from '@/components/vocale/Primitives';
+import { useGrammar } from '@/components/GrammarProvider';
+import LessonReport from '@/components/grammar/LessonReport';
+import { stopCount } from '@/components/ring/lap-text';
+import RingFrame from '@/components/ring/RingFrame';
+import { PAROLE } from '@/components/tram/lines';
+import { ItalianText } from '@/components/vocale/Primitives';
+import { ringStop } from '@/lib/ring/stops';
+import { formatTranslationsClean, stripAnnotations } from '@/lib/translation-utils';
+import { useStore } from '@/components/StoreProvider';
 
 export interface SessionTally {
   words:      number;
+  /** In één keer goed, zonder herkansing. */
+  firstTry:   number;
   anchored:   string[];
   almost:     number;
-  avgResponseMs: number | null;
+  /** Id's van de woorden die niet meteen goed waren. */
+  missed:     string[];
+  minutes:    number;
 }
 
-/**
- * Einde sessie. Vier regels, geen lof — de toestandsbalk is verschoven, en dat
- * is het enige bewijs dat er iets gebeurd is.
- */
-export default function SessionEnd({
-  tally, counts, lapsedBefore, dueTomorrow, aheadCount, onClose, onWorkAhead,
-}: {
-  tally:        SessionTally;
-  counts:       StateCounts;
-  lapsedBefore: number;
-  dueTomorrow:  number;
-  aheadCount:   number;
-  onClose:      () => void;
-  onWorkAhead:  () => void;
+const MISSED_SHOWN = 8;
+
+/** Einde van een rit: de stempel, wat het opleverde, en waar de tram nu staat. */
+export default function SessionEnd({ tally, stopKey, onNextStop }: {
+  tally:      SessionTally;
+  stopKey:    string | null;
+  onNextStop: () => void;
 }) {
+  const { words } = useStore();
+  const { lap, stops } = useGrammar();
+  const stop = ringStop(stopKey);
+  const next = lap && ringStop(lap.next);
+  const share = tally.words > 0 ? Math.round((tally.firstTry / tally.words) * 100) : 0;
+  const missed = tally.missed.flatMap(id => words.find(w => w.id === id) ?? []);
+
   return (
-    <>
-      <div className="rounded-card bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <Label>sessie afgerond</Label>
-          <button onClick={onClose} aria-label="Sluiten" className="text-[17px] text-ink-weak">×</button>
-        </div>
-        <Tally label="woorden" value={tally.words} />
-        <Tally label="vast geworden" value={tally.anchored.length} highlight />
-        {tally.avgResponseMs !== null && (
-          <Tally label="gemiddeld" value={formatSeconds(tally.avgResponseMs)} />
-        )}
-        <Tally label="bijna" value={tally.almost} />
-      </div>
-
-      <div className="mt-[22px] text-[26px] font-semibold leading-[1.25] tracking-[-0.02em] text-ink">
-        Niets meer vandaag.
-        {dueTomorrow > 0 && <><br />Morgen vervallen er {dueTomorrow}.</>}
-      </div>
-
-      <div className="mt-[26px]">
-        <StateBar counts={counts} />
-        {lapsedBefore !== counts.lapsed && (
-          <Data className="mt-1 block text-[11px]">wankel · was {lapsedBefore}</Data>
-        )}
-      </div>
-
-      {aheadCount > 0 && (
-        <Button variant="quiet" className="mt-[26px]" onClick={onWorkAhead}>
-          Vooruitwerken ({aheadCount})
-        </Button>
+    <LessonReport
+      line={PAROLE}
+      title={lap?.closed ? `Ronde ${lap.number} is rond` : stop ? `Halte ${stop.name} gehaald` : 'Halte gehaald'}
+      sub={`${tally.words} ${tally.words === 1 ? 'woord' : 'woorden'} in ${tally.minutes} ${tally.minutes === 1 ? 'minuut' : 'minuten'}`}
+      facts={[
+        { label: 'In één keer goed', value: `${tally.firstTry} van ${tally.words} (${share}%)` },
+        ...(tally.anchored.length > 0 ? [{ label: 'Vast geworden', value: String(tally.anchored.length) }] : []),
+      ]}
+      extra={next && (
+        <button type="button" onClick={onNextStop} className="sign min-h-[48px] text-base underline decoration-[1.5px] underline-offset-4">
+          {lap!.closed ? 'Begin aan de volgende ronde' : <>Nog een halte: <span lang="it">{next.name}</span></>}
+        </button>
       )}
-
+    >
+      {missed.length > 0 && (
+        <section className="mt-8">
+          <h2 className="sign text-lg">Komt eerder terug</h2>
+          <ul className="mt-2 divide-y divide-hair rounded-sign bg-sheet px-4">
+            {missed.slice(0, MISSED_SHOWN).map(w => (
+              <li key={w.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+                <ItalianText className="break-words text-lg">{stripAnnotations(w.original)}</ItalianText>
+                <span className="break-words text-sm text-ink-weak">{formatTranslationsClean(w.translation)}</span>
+              </li>
+            ))}
+          </ul>
+          {missed.length > MISSED_SHOWN && <p className="mt-2 text-sm text-ink-weak">En nog {missed.length - MISSED_SHOWN}.</p>}
+        </section>
+      )}
       {tally.anchored.length > 0 && (
-        <>
-          <Label className="mb-[10px] mt-[26px]">vast geworden vandaag</Label>
-          <ItalianText className="text-[17px] leading-[1.55]">{tally.anchored.join(' · ')}</ItalianText>
-        </>
+        <section className="mt-8">
+          <h2 className="sign text-lg">Vast geworden</h2>
+          <ItalianText className="mt-1 block text-lg">{tally.anchored.join(', ')}</ItalianText>
+        </section>
       )}
-    </>
-  );
-}
-
-function Tally({
-  label, value, highlight = false,
-}: { label: string; value: string | number; highlight?: boolean }) {
-  return (
-    <div className="flex justify-between py-[6px] text-[16px]">
-      <span className="text-ink-weak">{label}</span>
-      <span className={`font-semibold ${highlight ? 'text-active' : 'text-ink'}`}>{value}</span>
-    </div>
+      {lap && next && (
+        <section className="mt-8 rounded-sign bg-sheet p-2" aria-label="De ring">
+          <RingFrame stops={stops.map(s => s.key)} lap={lap} className="min-h-[240px]">
+            <div className="text-center">
+              <p className="text-sm font-semibold text-ink-weak">Ronde {lap.number}</p>
+              <p className="sign mt-0.5 text-2xl leading-tight">{stopCount(lap, true)}</p>
+              <p className="mt-2 text-ink-weak">
+                {lap.closed ? 'Morgen begint een nieuwe ronde.' : <>Hierna <span lang="it" className="font-semibold text-ink">{next.name}</span></>}
+              </p>
+            </div>
+          </RingFrame>
+        </section>
+      )}
+    </LessonReport>
   );
 }

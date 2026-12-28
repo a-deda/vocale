@@ -13,3 +13,6 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+// jsdom kent geen scrollen; de lesspeler zet elke nieuwe vraag bovenaan.
+window.scrollTo = () => {};

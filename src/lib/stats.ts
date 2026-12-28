@@ -4,6 +4,9 @@ import {
 } from '@/lib/fsrs';
 import type { FsrsMode, FsrsState, WordState } from '@/lib/fsrs';
 import type { FsrsStatesMap, ReviewLogRow } from '@/lib/store';
+import { kindOf } from '@/lib/streak';
+import { arrivalAt } from '@/lib/ring/lap';
+import type { Lap } from '@/lib/ring/lap';
 import { rhythmOf } from '@/lib/vocabulary';
 import type { Rhythm } from '@/lib/vocabulary';
 
@@ -118,11 +121,12 @@ export interface AnchorTrend {
  * "niet te voorspellen" in plaats van als een verzonnen datum.
  */
 export function anchorDate(
-  start: FsrsState, from: string, maxSteps = 24,
+  start: FsrsState, from: string, maxSteps = 24, visit?: Visit,
 ): string | null {
   let state = start;
   // Begin op de vervaldatum als die nog komt: eerder oefenen doet het model niet.
   let date = start.dueDate && start.dueDate > from ? start.dueDate : from;
+  if (visit) date = visit(date, null, state.stability);
 
   for (let step = 0; step < maxSteps; step++) {
     const { newState } = reviewCard(state, GRADE.GOOD, date);
@@ -131,9 +135,23 @@ export function anchorDate(
     if (newState.stability === state.stability && newState.dueDate === state.dueDate) return null;
     if ((newState.stability ?? 0) >= ANCHOR_DAYS) return date;
     state = newState;
-    date  = newState.dueDate!;
+    date  = visit ? visit(newState.dueDate!, date, newState.stability) : newState.dueDate!;
   }
   return null;
+}
+
+/** De dag waarop een woord echt langskomt, als de ringlijn dat bepaalt. */
+type Visit = (due: string, after: string | null, stability: number | null) => string;
+
+/** Waar de tram is en in welke volgorde hij rijdt; zonder ring rekent elk woord op zijn vervaldag. */
+export interface RingRoute { lap: Lap; stops: string[] }
+
+/** Een zwak woord rijdt mee zodra het vervalt; de rest wacht op zijn eigen halte. */
+function visitsFor(word: Word, ring: RingRoute | null, today: string): Visit | undefined {
+  if (!ring) return undefined;
+  const asGuest = arrivalAt(ring.lap, ring.stops, null, today);
+  const atStop  = arrivalAt(ring.lap, ring.stops, word.category ?? null, today);
+  return (due, after, stability) => ((stability ?? 0) < ring.lap.size ? asGuest : atStop)(due, after);
 }
 
 /**
@@ -178,6 +196,7 @@ export function anchorTrend(
   crossings:  StatsLog[],
   rhythm:     Rhythm,
   today:      string,
+  ring:       RingRoute | null = null,
 ): AnchorTrend {
   const nowMonth = monthOf(today);
   if (words.length === 0) return { points: [], horizon: null };
@@ -232,9 +251,10 @@ export function anchorTrend(
       continue;
     }
 
+    const visit = visitsFor(word, ring, today);
     const scheduled = states[SCHEDULING_MODE];
     if (scheduled?.stability != null) {
-      dates.push(anchorDate(scheduled, today));
+      dates.push(anchorDate(scheduled, today, undefined, visit));
       continue;
     }
 
@@ -242,7 +262,7 @@ export function anchorTrend(
     // in de wachtrij — dat woord begint vandaag aan zijn curve. De rest moet
     // eerst geïntroduceerd worden, en dat gaat op het gemeten tempo.
     if (FSRS_MODES.some(m => states[m]?.stability != null)) {
-      dates.push(anchorDate(emptyFsrsState(), today));
+      dates.push(anchorDate(emptyFsrsState(), today, undefined, visit));
       continue;
     }
     if (rate === null) { dates.push(null); continue; }
@@ -468,13 +488,18 @@ export function buildStats(
   /** Élke passage van de drempel, ongelimiteerd; draagt de maandstrook. */
   crossings:  StatsLog[],
   today:      string,
+  ring:       RingRoute | null = null,
 ): Stats {
   const rhythm    = rhythmOf(sessions, today, RHYTHM_DAYS);
+  // Het tempo van nieuwe woorden hangt af van dagen met een woordles. Een dag met
+  // alleen grammatica meetellen zou de prognose te mooi maken.
+  const wordSessions = sessions.filter(s => kindOf(s) === 'words');
+  const wordRhythm   = rhythmOf(wordSessions, today, RHYTHM_DAYS);
   const shape     = shapeOf(words, fsrsStates);
   const nowMonth  = monthOf(today);
   const windowFrom = addDays(today, -(RHYTHM_DAYS - 1));
 
-  const recentSizes = sessions
+  const recentSizes = wordSessions
     .filter(s => s.wordsStudied > 0 && s.date.slice(0, 10) >= windowFrom)
     .map(s => s.wordsStudied);
 
@@ -482,7 +507,7 @@ export function buildStats(
     totalWords:     words.length,
     untouched:      shape.untouched,
     addedThisMonth: words.filter(w => monthOf(w.createdAt.slice(0, 10)) === nowMonth).length,
-    anchored:       anchorTrend(words, fsrsStates, logs, crossings, rhythm, today),
+    anchored:       anchorTrend(words, fsrsStates, logs, crossings, wordRhythm, today, ring),
     shape,
     think:          thinkTimes(words, fsrsStates, logs, today),
     lagging:        laggingWords(words, logs),

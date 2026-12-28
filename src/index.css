@@ -1,83 +1,192 @@
+@import '@fontsource-variable/archivo/standard.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Vocale — paper, ink, correction, loss. Every colour carries meaning; none is decorative. */
+/*
+ * Vocale, de Tramlijn.
+ *
+ * De vormtaal komt van de Italiaanse metro- en trambewegwijzering: geëmailleerde
+ * borden in de kleur van hun lijn, silipolgrijze wanden, zwarte noppenvloer. Een
+ * kleur zegt op welke lijn je zit. Groen en rood zijn geen lijnen; die zeggen
+ * alleen goed en fout.
+ *
+ * Kleuren staan als losse OKLCH-kanalen, zodat Tailwind er doorzichtigheid aan
+ * kan geven (bg-ink/10).
+ */
 @layer base {
   :root {
-    --paper: #EBE9E9;
-    --card: #FFFFFF;
-    --ink: #011936;
-    --ink-weak: #55637A;
-    --steel: #8B9EB7;
-    --active: #D19C1D;
-    --lapsed: #E3170A;
-    --line-hairline: rgba(139, 158, 183, 0.45);
-    --hairline-ink: rgba(1, 25, 54, 0.1);
+    --paper: 0.945 0.006 225;
+    --sheet: 0.99 0.003 225;
+    --press: 0.905 0.008 225;
+    --ink: 0.22 0.018 262;
+    --ink-weak: 0.45 0.02 255;
+    --steel: 0.72 0.02 240;
+    --hair: 0.86 0.01 240;
 
-    --action-press: #B98A1A;
-    --card-press: #F1F0F1;
+    /* Lijnen */
+    --arancio: 0.72 0.18 50;
+    --blu: 0.46 0.19 262;
+    --lilla: 0.75 0.125 322;
+    --giallo: 0.86 0.165 92;
+    --celeste: 0.79 0.095 228;
+    --bruno: 0.42 0.075 45;
+    --tramgroen: 0.41 0.075 165;
 
-    --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
-    --dur-press: 120ms;
-    --dur-flash: 200ms;
-    --dur-screen: 220ms;
+    /* Oordeel */
+    --goed: 0.52 0.135 152;
+    --goed-tint: 0.93 0.05 152;
+    --fout: 0.53 0.2 27;
+    --fout-tint: 0.935 0.03 27;
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --nav-h: calc(60px + env(safe-area-inset-bottom));
   }
 
   * {
-    border-color: var(--line-hairline);
+    border-color: oklch(var(--hair));
   }
 
   html {
-    background: var(--paper);
+    background: oklch(var(--paper));
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    background: var(--paper);
-    color: var(--ink);
-    font-family: 'Geist', system-ui, sans-serif;
+    background: oklch(var(--paper));
+    color: oklch(var(--ink));
+    font-family: 'Archivo Variable', system-ui, sans-serif;
+    font-weight: 440;
+    font-size: 16px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    font-variant-numeric: tabular-nums;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  /* Numbers are data: always tabular, never proportional. */
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   input,
   button,
   textarea {
     font-family: inherit;
   }
+
+  /* Overal dezelfde, goed zichtbare focus. Op een gekleurd bord kleurt hij mee. */
+  :focus-visible {
+    outline: 3px solid oklch(var(--blu));
+    outline-offset: 2px;
+  }
+  .on-dark :focus-visible,
+  .on-dark:focus-visible {
+    outline-color: oklch(var(--sheet));
+  }
+  .on-light :focus-visible,
+  .on-light:focus-visible {
+    outline-color: oklch(var(--ink));
+  }
 }
 
 @layer utilities {
-  /* Italian as shown by the app. Never for input, never below 17px. */
-  .font-italian {
-    font-family: 'Newsreader', Georgia, serif;
-    font-style: italic;
-    letter-spacing: -0.01em;
+  /* Italiaans staat breed en stevig, Nederlands gewoon. Zo zie je aan de letter
+     al welke taal het is, zonder tweede lettertype. */
+  .italian {
+    font-stretch: 112%;
+    font-weight: 620;
+    letter-spacing: -0.012em;
   }
 
+  /* Koppen op borden. */
+  .sign {
+    font-stretch: 106%;
+    font-weight: 680;
+    letter-spacing: -0.018em;
+  }
+
+  /* Smalle, zware cijfers van de rolfilm voorop de tram. */
+  .roll {
+    font-stretch: 74%;
+    font-weight: 760;
+    letter-spacing: -0.01em;
+    font-feature-settings: 'lnum';
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Noppenvloer uit het metrostation. */
+  .rubber {
+    background-color: oklch(var(--ink));
+    background-image: radial-gradient(circle at 50% 42%, oklch(0.31 0.018 262) 0 3.6px, transparent 4.2px);
+    background-size: 15px 15px;
+    background-position: 0 0;
+  }
+
+  .no-bar {
+    scrollbar-width: none;
+  }
+  .no-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .screen-top {
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
 }
 
-/*
- * Beweging is hier nooit versiering, dus bij reduced motion vervalt alleen de
- * aanloop — niet het signaal. De goudflits blijft staan en houdt zijn kleur;
- * hij verschijnt alleen zonder overgang, net als een snel antwoord al deed.
- */
+@layer components {
+  /* Vervoersbewijs: halve maantjes uit de korte kanten. */
+  .ticket {
+    --notch: 9px;
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at 0 var(--tear, 50%), transparent 98%, #000) 0 0 / 51% 100% no-repeat,
+      radial-gradient(circle var(--notch) at 100% var(--tear, 50%), transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+    mask:
+      radial-gradient(circle var(--notch) at 0 var(--tear, 50%), transparent 98%, #000) 0 0 / 51% 100% no-repeat,
+      radial-gradient(circle var(--notch) at 100% var(--tear, 50%), transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+  }
+}
+
+/* ── Beweging ──────────────────────────────────────────────────────────── */
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(1.9) rotate(-9deg); }
+  70% { opacity: 1; }
+  100% { transform: scale(1) rotate(-9deg); }
+}
+@keyframes flap {
+  from { transform: rotateX(-88deg); }
+}
+@keyframes tram-in {
+  from { transform: translateY(-26px); }
+}
+
+.rise { animation: rise 260ms var(--ease) backwards; }
+.stamp { animation: stamp 320ms var(--ease) 260ms backwards; }
+.flap { animation: flap 340ms var(--ease) backwards; transform-origin: 50% 0; }
+.tram-in { animation: tram-in 520ms var(--ease) backwards; }
+
+/* Beweging is hier nooit de boodschap. Bij reduced motion verschijnt alles
+   meteen op zijn plek; stempel, kleur en tekst blijven staan. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Room for the iOS status bar; the app is one vertical scroll with nothing fixed. */
-.screen-safe-top {
-  padding-top: calc(20px + env(safe-area-inset-top));
-}
-.screen-safe-bottom {
-  padding-bottom: calc(40px + env(safe-area-inset-bottom));
 }

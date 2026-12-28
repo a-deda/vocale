@@ -100,3 +100,34 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
       (intro + getypte follow-up + herkansingen) → eerlijke dag-/doeltellingen
 - [x] Sessietellers (woorden/goed/fout) afgeleid uit één per-woord eindresultaat,
       zodat `goed + fout = woorden` en de laatste-antwoord-off-by-one weg is
+
+---
+
+## 10. Grammatica, weekles en Tramlijn
+
+- [x] Twintig constructies met uitleg, oefenbank en eigen planning
+- [x] Dagroute, weekles, dagreeks met vrije dagen en aparte weekreeks
+- [x] Fouten uit opgenomen lessen als oefening, plus zelf invullen
+- [x] Statistiek: ritme, tempo, in één keer goed, vast worden
+- [x] Migratie `20261224000000_add_grammar.sql` draaien in Supabase
+- [x] Vier oudere kolommen toevoegen die in de database nog ontbraken: `client_id`, `effective_grade`, `input_medium`, `think_ms`
+- [x] Nagaan of Aiuto in hetzelfde project draait (README, stap 7): nee, het heeft een eigen project
+- [ ] Aiuto naar het project van Vocale verhuizen, met een andere naam voor zijn tabel `review_logs`
+- [ ] AI-variabelen in Vercel zetten en één keer echt proberen (README, stap 8)
+- [ ] Na drie weken kijken of de weekles vaak genoeg wordt afgemaakt. Zo niet: korter maken, niet strenger
+- [ ] Na een maand kijken welke constructies steeds bovenaan staan en of de oefenbank daar genoeg variatie heeft
+- [ ] Op een echte iPhone nagaan: toetsenbord in een les, voorlezen, app op het beginscherm
+
+---
+
+## 11. De ringlijn en woorden in zinnen
+
+- [x] Vierentwintig haltes, één per dag; de achterstand is weg
+- [x] Woorden oefenen in zinnen, los terug wat je mist, en een zin rangeren aan het eind
+- [x] Grammatica put uit dezelfde zinnen
+- [x] Eén ring op Vandaag, Woorden, Grammatica en het eindscherm
+- [x] Migratie `20261228000000_add_sentences.sql` draaien en de zinnen laden
+- [ ] Geplande taak die nieuwe woorden een halte en zinnen geeft: staat klaar, heeft nog een Supabase-koppeling nodig
+- [ ] Na een ronde kijken of je de zin herkent in plaats van het woord. Zo ja: meer zinnen per woord, of wisselende blokken
+- [ ] Na zes weken kijken of een halte nog genoeg te doen geeft. Zitten de woorden vast, dan zijn nieuwe woorden de brandstof
+- [ ] Na een maand het schema `backup` weghalen, als de verbeterde woordenlijst goed bevalt

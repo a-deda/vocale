@@ -18,13 +18,21 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icon.svg", "favicon.ico", "robots.txt"],
+      workbox: {
+        // De AI-functies zijn geen schermen; laat de service worker ze met rust.
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ["**/*.{js,css,html,svg,woff2}"],
+        // Een Vietnamese letterset heeft niemand hier nodig.
+        globIgnores: ["**/archivo-vietnamese-*"],
+      },
+      includeAssets: ["icon.svg", "apple-touch-icon.png", "favicon.ico", "robots.txt"],
       manifest: {
         name: "Vocale",
         short_name: "Vocale",
-        description: "Leer Italiaanse woorden met spaced repetition",
-        theme_color: "#1a1a2e",
-        background_color: "#0f0f1a",
+        lang: "nl",
+        description: "Elke dag een halte Italiaans: woorden, grammatica en je eigen lessen",
+        theme_color: "#16191F",
+        background_color: "#E9EDEF",
         display: "standalone",
         orientation: "portrait",
         scope: "/",
@@ -34,8 +42,10 @@ export default defineConfig(({ mode }) => ({
             src: "icon.svg",
             sizes: "any",
             type: "image/svg+xml",
-            purpose: "any maskable",
           },
+          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
     }),
