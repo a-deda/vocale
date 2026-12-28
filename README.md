@@ -2,6 +2,8 @@
 
 Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
 
+- **De ringlijn**: je woorden wonen op 24 haltes, elk met een eigen onderwerp. Per dag doe je één halte. Was je weg, dan staat de tram nog waar je uitstapte en is een les niet langer dan anders.
+- **Woorden in zinnen**: je vult je eigen woorden in, in de vorm die daar past. Wat je mist, komt in dezelfde les los terug. De zinnen zijn vooraf geschreven, zie [docs/zinnen.md](docs/zinnen.md).
 - **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke tien dagen verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
 - **Elke week een weekles**: uitleg, vormen, zinnen bouwen, fouten vinden en zelf schrijven rond één constructie. Die heeft een eigen weekreeks.
 - **Twintig constructies**, van congiuntivo tot ci en ne, met uitleg en een vaste oefenbank. Wat je fout doet, komt eerder terug.
@@ -72,7 +74,13 @@ Plak `supabase/migrations/20261224000000_add_grammar.sql` in de **SQL Editor** e
 
 Doe je dit niet, dan werkt de app wel, maar staat je grammaticavoortgang alleen op dat ene toestel. Het menu meldt dat. Draai je de migratie later, dan gaat wat er lokaal staat alsnog naar de database.
 
-### 3b. Grens op het aantal rijen per verzoek
+### 3b. Zinnen en haltes toevoegen
+
+Draai op dezelfde manier `supabase/migrations/20261228000000_add_sentences.sql`. Dat maakt de tabel `sentences`. De haltes staan in `words.category`, een kolom die er al was. Vullen doe je daarna, volgens [docs/zinnen.md](docs/zinnen.md).
+
+Zonder zinnen oefen je woorden los. Zonder haltes is er geen ring en kiest de app de zwakste woorden uit de hele lijst.
+
+### 3c. Grens op het aantal rijen per verzoek
 
 De REST-API van Supabase geeft per verzoek hooguit `max-rows` rijen terug
 (**Settings → API → Max rows**, standaard 1000) en meldt dat niet: je krijgt een
@@ -81,7 +89,7 @@ volle array en geen fout.
 Elke tabel die met het gebruik meegroeit wordt daarom in pagina's gelezen, via
 `fetchAll` in `src/lib/fetch-all.ts` — met een vaste sortering, want zonder
 `ORDER BY` kan paginering rijen dubbel of niet teruggeven. Voeg je een query toe
-op `words`, `card_fsrs_states`, `study_sessions` of `review_logs`, gebruik die
+op `words`, `sentences`, `card_fsrs_states`, `study_sessions` of `review_logs`, gebruik die
 helper dan ook.
 
 Waarom dit strak moet: zonder sortering levert Postgres de rijen ruwweg in

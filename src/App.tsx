@@ -11,6 +11,7 @@ import Today from "./pages/Today";
 import Study from "./pages/Study";
 import Lesson from "./pages/Lesson";
 import Words from "./pages/Words";
+import RingStop from "./pages/RingStop";
 import Grammar from "./pages/Grammar";
 import Construction from "./pages/Construction";
 import Terminus from "./pages/Terminus";
@@ -100,6 +101,8 @@ const App = () => {
               <Routes>
                 <Route path="/"                element={<Today />} />
                 <Route path="/studeren"        element={<Study />} />
+                <Route path="/studeren/:halte" element={<Study />} />
+                <Route path="/halte/:halte"    element={<RingStop />} />
                 <Route path="/les/:topic"      element={<Lesson />} />
                 <Route path="/capolinea"       element={<Terminus />} />
                 <Route path="/capolinea/les"   element={<Lesson deep />} />

@@ -1,5 +1,7 @@
 import { ArrowRight, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useGrammar } from '@/components/GrammarProvider';
+import LapStrip from '@/components/ring/LapStrip';
 import { WEEKDAYS_NL } from '@/lib/dates';
 import { construction } from '@/lib/grammar/constructions';
 import type { Route, Stop } from '@/lib/route';
@@ -40,6 +42,7 @@ function Rail({ top, bottom }: { top: 'none' | 'done' | 'ahead'; bottom: 'done' 
 }
 
 function StopRow({ stop, first }: { stop: Stop; first: boolean }) {
+  const { lap, stops } = useGrammar();
   const line = lineOfStop(stop.id, stop.construction);
   const passed = stop.state === 'done' || stop.state === 'free';
 
@@ -55,10 +58,12 @@ function StopRow({ stop, first }: { stop: Stop; first: boolean }) {
             <div className="flex items-center gap-3">
               <LineBadge line={line} size="lg" invert />
               <div className="min-w-0">
-                <h2 className="sign text-2xl leading-tight">{stop.title}</h2>
+                <h2 lang={stop.id === 'parole' ? 'it' : undefined} className="sign text-2xl leading-tight">{stop.title}</h2>
+                {stop.lap && <p className={cn('text-sm font-medium', line.soft)}>Ringlijn, halte {stop.lap.position} van {stop.lap.size}</p>}
                 {stop.construction && <p className={cn('text-sm font-medium', line.soft)}>{lineName(stop.construction)}</p>}
               </div>
             </div>
+            {stop.lap && lap && <LapStrip stops={stops.map(s => s.key)} lap={lap} className="mt-4" />}
             <p className="mt-3.5 text-lg font-semibold leading-snug">
               {stop.construction ? <span lang="it">{stop.detail}</span> : stop.detail}
             </p>
@@ -82,7 +87,7 @@ function StopRow({ stop, first }: { stop: Stop; first: boolean }) {
   const body = (
     <>
       <div className="min-w-0 flex-1">
-        <h2 className="sign text-lg leading-tight">{stop.title}</h2>
+        <h2 lang={stop.id === 'parole' ? 'it' : undefined} className="sign text-lg leading-tight">{stop.title}</h2>
         <p className="mt-0.5 text-sm text-ink-weak">
           {stop.construction ? <span lang="it">{stop.detail}</span> : stop.detail}
         </p>

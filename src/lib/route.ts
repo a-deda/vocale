@@ -1,18 +1,19 @@
-import { buildSession } from '@/lib/fsrs';
-import type { FsrsMode, FsrsState } from '@/lib/fsrs';
 import { dayKeyOf, weekStart, weekdayIndex } from '@/lib/dates';
 import { isCompleted, kindOf, weekStreak } from '@/lib/streak';
 import type { SessionKind, StudySession } from '@/types/word';
 import { construction, isConstructionId } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import type { Ranked } from '@/lib/grammar/priority';
+import type { Lap } from '@/lib/ring/lap';
+import { ringStop } from '@/lib/ring/stops';
 
 /**
  * De lijn van vandaag.
  *
- * Drie haltes: woorden, één constructie, en iets uit je lessen of door elkaar.
- * De eerste die je afmaakt houdt je dagreeks in leven, de rest is meegenomen. Aan
- * het eind van de week ligt het eindpunt: de weekles.
+ * Drie haltes: één halte van de ring met zijn woorden, één constructie, en iets
+ * uit je lessen of door elkaar. De eerste die je afmaakt houdt je dagreeks in
+ * leven, de rest is meegenomen. Aan het eind van de week ligt het eindpunt: de
+ * weekles.
  *
  * Wat er op de route staat verandert overdag niet. Zonder dat zou de halte onder
  * je vandaan schuiven zodra je iets geoefend hebt.
@@ -38,6 +39,8 @@ export interface Stop {
   minutes: number;
   to: string;
   construction?: ConstructionId;
+  /** Bij de ring: de hoeveelste halte van de ronde dit is. */
+  lap?: { position: number; size: number; number: number };
 }
 
 export interface Terminus {
@@ -59,8 +62,11 @@ export interface Route {
   finished: boolean;
 }
 
-/** Zoveel seconden kost een woord gemiddeld, herkansingen meegerekend. */
-const SECONDS_PER_WORD = 11;
+/** Zoveel seconden kost een woord in een zin gemiddeld, herkansingen meegerekend. */
+const SECONDS_PER_WORD = 14;
+
+/** Na zoveel dagen zeggen we erbij dat de tram gewoon is blijven staan. */
+const LONG_AWAY = 4;
 
 /** Ruwe duur van een woordles. */
 export const wordMinutes = (count: number): number => Math.max(1, Math.round((count * SECONDS_PER_WORD) / 60));
@@ -68,8 +74,10 @@ export const wordMinutes = (count: number): number => Math.max(1, Math.round((co
 export interface RouteInput {
   today: string;
   sessions: StudySession[];
-  wordStates: Record<string, Partial<Record<FsrsMode, FsrsState>>>;
-  dailyGoal: number;
+  /** Waar de tram op de ring staat; null zolang woorden geen halte hebben. */
+  lap: Lap | null;
+  /** Aantal woorden in de eerstvolgende rit. */
+  rideCount: number;
   ranking: Ranked[];
   /** De keuze die vanochtend is gemaakt, als die er al is. */
   picked: ConstructionId | null;
@@ -103,21 +111,24 @@ export function buildRoute(input: RouteInput): Route {
     : input.picked ?? pickForDay(ranking, deepDone ? null : theme);
   const topicInfo = construction(topic);
 
-  const wordCount = buildSession(input.wordStates, today, input.dailyGoal).length;
+  const { lap, rideCount } = input;
   const wordsDone = sessionsOn(sessions, today, ['words']).reduce((n, s) => n + s.wordsStudied, 0);
+  // Een gedane halte houdt vandaag haar naam; de volgende staat pas morgen op de route.
+  const ringKey = wordsDone > 0 ? lap?.today[lap.today.length - 1] : lap?.next;
+  const stopInfo = ringStop(ringKey);
 
   const drafts: (Omit<Stop, 'state'> & { done: boolean; empty: boolean })[] = [
     {
-      id: 'parole', title: 'Parole', construction: undefined,
+      id: 'parole', title: stopInfo?.name ?? 'Parole', construction: undefined,
       detail: wordsDone > 0
         ? `${wordsDone} ${wordsDone === 1 ? 'woord' : 'woorden'} gedaan`
-        : wordCount > 0
-          ? `${wordCount} ${wordCount === 1 ? 'woord' : 'woorden'} aan de beurt`
-          : 'Niets aan de beurt',
-      reason: null,
-      minutes: wordMinutes(wordCount),
-      to: '/studeren',
-      done: wordsDone > 0, empty: wordCount === 0,
+        : rideCount === 0 ? 'Nog geen woorden' : stopInfo?.nl ?? 'Je woorden',
+      reason: wordsDone === 0 && lap?.daysAway != null && lap.daysAway >= LONG_AWAY
+        ? 'De tram bleef hier op je wachten' : null,
+      minutes: wordMinutes(rideCount),
+      to: wordsDone > 0 && stopInfo ? `/halte/${stopInfo.key}` : '/studeren',
+      lap: lap ? { position: lap.visited.size + (wordsDone > 0 ? 0 : 1), size: lap.size, number: lap.number } : undefined,
+      done: wordsDone > 0, empty: rideCount === 0,
     },
     {
       id: 'grammatica', title: 'Grammatica', construction: topic,

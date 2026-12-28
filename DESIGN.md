@@ -182,7 +182,7 @@ components:
 
 **Creative North Star: "De Tramlijn"**
 
-Vocale leent zijn vormtaal van de Italiaanse metro- en trambewegwijzering: geëmailleerde borden in de kleur van hun lijn, lichtgrijze stationswanden, zwarte noppenvloer, klapcijfers op het vertrekbord en een vervoersbewijs dat je afstempelt. Dat is meer dan aankleding, want het systeem doet werk. Een dag is een lijn met een paar haltes. De weekles is het eindpunt, de capolinea. Een geoefende dag is een stempel op je kaartje. Een vrije dag heet sciopero, omdat elke Italiaan weet dat er dan niets rijdt.
+Vocale leent zijn vormtaal van de Italiaanse metro- en trambewegwijzering: geëmailleerde borden in de kleur van hun lijn, lichtgrijze stationswanden, zwarte noppenvloer, klapcijfers op het vertrekbord en een vervoersbewijs dat je afstempelt. Dat is meer dan aankleding, want het systeem doet werk. Woorden rijden een rondje langs vierentwintig haltes, grammatica loopt er in vijf lijnen doorheen. Een dag is een lijn met een paar haltes. De weekles is het eindpunt, de capolinea. Een geoefende dag is een stempel op je kaartje. Een vrije dag heet sciopero, omdat elke Italiaan weet dat er dan niets rijdt.
 
 De scène: iemand staat om half acht bij de halte, telefoon in één hand, daglicht op het scherm, en heeft vijf minuten. Vandaar een licht scherm, grote vlakken kleur die zeggen waar je bent, en tekst die je zonder moeite leest.
 
@@ -278,6 +278,12 @@ De reeks op klapcijfers en zeven vakjes voor de week. Een geoefende dag krijgt e
 ### Line map
 Haltes als cirkels op een dikke lijn (9px). Gevuld is gedaan, open is nog te gaan. De haltenaam is een link over de volle breedte.
 
+### Ring
+De woordenlijn als gesloten achthoek in Arancio, met vierentwintig haltes: gevuld is deze ronde gedaan, open komt nog, en de tram staat bij de volgende. In het midden staan de naam van die halte en de knop. Op Vandaag wordt de ring een strook van vierentwintig streepjes, op Grammatica ligt hij om de vijf lijnen heen, op het eindscherm schuift de tram één halte op. Overal dezelfde ring, overal dezelfde stand.
+
+### Sentence board
+Een zin op het lijnbord, met een dikke streep op de open plek die zich vult terwijl je typt. Het Nederlandse woord waar het om gaat, staat als Ink-blokje in de vertaling. Een tweede open plek is gestippeld en komt daarna aan de beurt. Na het nakijken is het weer een gewone zin.
+
 ### Inputs
 Sheet met een binnenrand van 2px, die bij focus 3px en vol Ink wordt. Onder een Italiaans antwoord staat een rij accentletters, want niet ieder toetsenbord heeft ze bij de hand.
 
@@ -305,6 +311,7 @@ Vijf bestemmingen onderaan op de telefoon, links op een scherm vanaf 1024px. Het
 - **Don't** een lijnkleur gebruiken als versiering of als achtergrond van een gewone kaart.
 - **Don't** confetti, muntjes, levens, ranglijsten of een mascotte toevoegen.
 - **Don't** een gemiste dag inwrijven. Zeg wat het kaartje nu doet.
+- **Don't** een achterstand tellen. Wat iemand nu kent mag, hoeveel er nog openstaat niet.
 - **Don't** paarse verlopen, glaskaarten of een donkere standaardstijl: zo ziet elke leer-app eruit.
 - **Don't** een gekleurde streep langs de zijkant van een kaart zetten.
 - **Don't** een cijfer tonen zonder genoeg metingen, of een prognose zonder dat erbij te zeggen.

@@ -2,6 +2,7 @@ import {
   ANCHOR_DAYS, DESIRED_RETENTION, LAPSED_RETRIEVABILITY, MAX_INTERVAL_DAYS,
   SPEED_SWING, THINK_FAST_MS, THINK_NEUTRAL_MS, THINK_SLOW_MS, W,
 } from '@/lib/fsrs';
+import { MAX_NEW, TRANSFER_SHARE } from '@/lib/ring/ride';
 import { BackHeader, Label, Screen } from '@/components/vocale/Primitives';
 import { useBack } from '@/lib/use-back';
 
@@ -16,9 +17,26 @@ export default function FsrsParams() {
       <BackHeader onBack={back} title="Hoe de planning rekent" />
       <div className="grid gap-8">
         <p className="max-w-[62ch]">
-          Vocale plant met FSRS-5. Voor elk woord en elke constructie schat het hoe lang je het nog weet, en het laat iets
-          terugkomen op de dag dat je kans om het te weten naar {Math.round(DESIRED_RETENTION * 100)}% zakt.
+          Vocale plant met FSRS-5. Voor elk woord en elke constructie schat het hoe lang je het nog weet, en wanneer je kans
+          om het te weten naar {Math.round(DESIRED_RETENTION * 100)}% zakt.
         </p>
+
+        <section>
+          <Label>De ringlijn</Label>
+          <p className="mt-0.5 max-w-[62ch] text-ink-weak">
+            Je woorden wonen op de haltes van een ring. Elke rit doe je één halte, met de zwakste woorden van die plek.
+          </p>
+          <dl className="mt-3 divide-y divide-hair rounded-sign bg-sheet px-4">
+            <Line label="Woorden van de halte zelf">de rest</Line>
+            <Line label="Overstappers van andere haltes">hooguit {Math.round(TRANSFER_SHARE * 100)}%</Line>
+            <Line label="Nieuwe woorden">hooguit {MAX_NEW}</Line>
+          </dl>
+          <p className="mt-3 max-w-[62ch] text-ink-weak">
+            Overstappers zijn woorden die niet kunnen wachten tot de tram bij hun eigen halte is. Ben je een tijd weg, dan
+            verandert er niets aan de rit: de tram staat waar je uitstapte, en een rit is nooit langer dan anders. Wat je
+            intussen vergat, komt terug zodra zijn halte aan de beurt is.
+          </p>
+        </section>
 
         <section>
           <Label>Drempels</Label>

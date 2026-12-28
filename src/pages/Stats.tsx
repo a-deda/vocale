@@ -23,6 +23,7 @@ import { progressOf } from '@/lib/grammar/schedule';
 import { buildStats, THINK_TIME_MINIMUM } from '@/lib/stats';
 import { isCompleted, kindOf, studiedDays } from '@/lib/streak';
 import { useReviewHistory } from '@/lib/use-review-history';
+import Tabs from '@/components/vocale/Tabs';
 import { cn } from '@/lib/utils';
 import { countStates, formatSeconds } from '@/lib/vocabulary';
 
@@ -38,29 +39,10 @@ export default function Stats() {
   const { loading } = useStore();
   const [tab, setTab] = useState<Tab>('ritme');
 
-  const onKey = (e: React.KeyboardEvent) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    const next = TABS[(TABS.findIndex(t => t.id === tab) + step + TABS.length) % TABS.length].id;
-    setTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
-  };
-
   return (
     <Screen wide>
       <ScreenHeader title="Cijfers" />
-      <div role="tablist" aria-label="Welke cijfers" onKeyDown={onKey} className="mb-5 grid max-w-[520px] grid-cols-3 gap-1 rounded-sign bg-press p-1">
-        {TABS.map(t => (
-          <button
-            key={t.id} id={`tab-${t.id}`} role="tab" type="button"
-            aria-selected={tab === t.id} aria-controls="cijfers" tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-            className={cn('sign min-h-[44px] rounded-key px-1 text-base max-[359px]:text-sm transition-colors duration-150', tab === t.id ? 'bg-ink text-sheet' : 'hover:bg-ink/5')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Welke cijfers" className="mb-5 max-w-[520px]" tabs={TABS} value={tab} onChange={id => setTab(id)} panel="cijfers" />
       <div id="cijfers" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {loading
           ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Laden">{[0, 1, 2, 3].map(i => <div key={i} className="h-[240px] animate-pulse rounded-sign bg-press" />)}</div>
@@ -169,11 +151,11 @@ function Row({ label, before, children }: { label: string; before?: number; chil
 
 function WordStats() {
   const { words, sessions, fsrsStates, reviewLogs } = useStore();
-  const { today } = useGrammar();
+  const { today, lap, stops, known } = useGrammar();
   const { recent, crossings } = useReviewHistory(reviewLogs);
   const stats = useMemo(
-    () => buildStats(words, fsrsStates, sessions, recent, crossings, today),
-    [words, fsrsStates, sessions, recent, crossings, today],
+    () => buildStats(words, fsrsStates, sessions, recent, crossings, today, lap && { lap, stops: stops.map(s => s.key) }),
+    [words, fsrsStates, sessions, recent, crossings, today, lap, stops],
   );
   const counts = useMemo(() => countStates(words, fsrsStates, today), [words, fsrsStates, today]);
 
@@ -196,12 +178,33 @@ function WordStats() {
 
   return (
     <div className={columns}>
+      <StatBlock label="Wat je nu kent" note="Naar schatting: de kans dat je een woord nu weet, bij elkaar opgeteld.">
+        <p className="mb-4"><span className="roll text-[64px] leading-[0.85]">{Math.round(known.known)}</span> <span className="sign text-xl">van de {known.count} woorden</span></p>
+        {lap && (
+          <>
+            <div className="grid gap-2">
+              {stops.map(s => (
+                <Link key={s.key} to={`/halte/${s.key}`} className="-mx-2 block rounded-key px-2 py-1 transition-colors duration-150 hover:bg-paper">
+                  <MeterRow
+                    label={<span lang="it" className="text-ink">{s.name}</span>} labelWidth={96} valueWidth={56}
+                    share={s.known / s.count} value={`${Math.round(s.known)} / ${s.count}`} fill="bg-arancio"
+                  />
+                </Link>
+              ))}
+            </div>
+            <p className="mt-4 text-ink-weak">
+              Je zit in ronde {lap.number}: {lap.visited.size} van de {lap.size} haltes gehad.
+            </p>
+          </>
+        )}
+      </StatBlock>
+
       <StatBlock label="Vast worden" note={`Vast is: je onthoudt het naar schatting langer dan ${ANCHOR_DAYS} dagen.`}>
         <p className="mb-4"><span className="roll text-[64px] leading-[0.85]">{vast}</span> <span className="sign text-xl">{vast === 1 ? 'woord' : 'woorden'} vast</span></p>
         {nothingYet
           ? <EmptyNote title="Nog niets gemeten." body="Na je eerste lessen staat hier per maand hoeveel woorden vast werden." />
           : <AnchorChart points={points} />}
-        {horizon && <p className="mt-3">Negen van de tien woorden vast rond <b>{horizon}</b>, als je dit tempo houdt en bijblijft.</p>}
+        {horizon && <p className="mt-3">Negen van de tien woorden vast rond <b>{horizon}</b>, als je dit tempo houdt.</p>}
       </StatBlock>
 
       <div className="grid gap-4">

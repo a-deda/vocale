@@ -8,6 +8,8 @@ export interface SessionFrame {
   position: number;
   total: number;
   onClose: () => void;
+  /** De halte waar je naartoe rijdt. */
+  stop?: string;
 }
 
 /** Het scherm van één woord: de vraag op het oranje bord, het antwoord eronder. */
@@ -20,9 +22,11 @@ export default function WordScreen({
   prompt: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { stop, ...rest } = frame;
   return (
     <SessionScreen
-      line={PAROLE} {...frame} label={label}
+      line={PAROLE} {...rest}
+      label={stop ? <span className="flex justify-between gap-3">{label}<span lang="it" className="flex-none">{stop}</span></span> : label}
       board={<>{prompt}{requirement && <p className="mt-2 font-semibold">{requirement}</p>}</>}
     >
       {children}

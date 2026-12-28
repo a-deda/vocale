@@ -12,13 +12,14 @@ import { readDeep } from '@/lib/grammar/resume';
 import { useBack } from '@/lib/use-back';
 import { cn } from '@/lib/utils';
 
-const STAGES: [string, string, boolean?][] = [
+const STAGES: [string, string, ('les' | 'zinnen')?][] = [
   ['Uitleg', 'Hoe het werkt en waar je op moet letten'],
   ['Vorm', 'De goede vorm kiezen en invullen'],
   ['Gebruik', 'Zinnen bouwen en ombouwen'],
   ['Vertalen', 'Van Nederlands naar Italiaans'],
-  ['Uit je les', 'Wat je toen zei, nu goed', true],
+  ['Uit je les', 'Wat je toen zei, nu goed', 'les'],
   ['Door elkaar', 'Zelf kiezen welke vorm je nodig hebt'],
+  ['Je woorden', 'Zinnen van de haltes van deze week', 'zinnen'],
   ['Zelf schrijven', 'Een paar zinnen over jezelf'],
 ];
 
@@ -26,7 +27,7 @@ const STAGES: [string, string, boolean?][] = [
 export default function Terminus() {
   const back = useBack('/');
   const { userId } = useStore();
-  const { route, weeks, ranking, choose, openSentences, today } = useGrammar();
+  const { route, weeks, ranking, choose, openSentences, sentences, today } = useGrammar();
   const { terminus } = route;
   const topic = construction(terminus.construction);
 
@@ -34,7 +35,7 @@ export default function Terminus() {
     () => (userId ? readDeep(userId, weekStart(today), terminus.construction) : null),
     [userId, today, terminus.construction],
   );
-  const stages = STAGES.filter(([, , needsLesson]) => !needsLesson || openSentences > 0);
+  const stages = STAGES.filter(([, , needs]) => (needs === 'les' ? openSentences > 0 : needs === 'zinnen' ? sentences.length > 0 : true));
 
   return (
     <Screen wide>

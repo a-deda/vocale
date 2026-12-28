@@ -62,7 +62,7 @@ export default function ListeningCard({
         />
         <AccentRow onInsert={char => insertAtCursor(inputRef.current, typedAnswer, char, onTypeAnswer)} />
         <Button type="submit" className="mt-3" variant={hasInput ? 'primary' : 'quiet'}>
-          {hasInput ? 'Controleer' : 'Ik weet het niet'}
+          {hasInput ? 'Nakijken' : 'Ik weet het niet'}
         </Button>
       </form>
       <div className="mt-1 text-center">

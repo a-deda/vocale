@@ -14,8 +14,9 @@ export type ExerciseKind = 'gap' | 'choose' | 'order' | 'transform' | 'translate
  * lesson  afgeleid van een fout of ontweken moment in een les (aiuto)
  * own     zelf ingevoerde fout
  * ai      gemaakt door de AI rond je eigen fouten
+ * words   een zin met woorden uit je eigen lijst
  */
-export type ExerciseSource = 'bank' | 'lesson' | 'own' | 'ai';
+export type ExerciseSource = 'bank' | 'lesson' | 'own' | 'ai' | 'words';
 
 export interface Exercise {
   id: string;

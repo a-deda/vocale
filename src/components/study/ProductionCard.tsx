@@ -58,7 +58,7 @@ export default function ProductionCard({
         {toItalian && <AccentRow onInsert={char => insertAtCursor(inputRef.current, typedAnswer, char, onTypeAnswer)} />}
 
         <Button type="submit" className="mt-3" variant={hasInput ? 'primary' : 'quiet'}>
-          {hasInput ? 'Controleer' : 'Ik weet het niet'}
+          {hasInput ? 'Nakijken' : 'Ik weet het niet'}
         </Button>
       </form>
 

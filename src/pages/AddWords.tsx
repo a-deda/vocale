@@ -9,6 +9,7 @@ import { Word } from '@/types/word';
 import Choice from '@/components/vocale/Choice';
 import { FIELD, PLAIN_TYPING } from '@/components/vocale/Input';
 import { BackHeader, Button, IconButton, ItalianText, Label, Screen } from '@/components/vocale/Primitives';
+import { lemmaKey } from '@/lib/ring/judge';
 import { useBack } from '@/lib/use-back';
 import { cn } from '@/lib/utils';
 import { parseWordLines } from '@/lib/word-lines';
@@ -47,7 +48,7 @@ export default function AddWords() {
     const merged: string[] = [];
 
     for (const { original, translation } of lines) {
-      const existing = words.find(w => w.original.toLowerCase().trim() === original.toLowerCase());
+      const existing = words.find(w => lemmaKey(w.original) === lemmaKey(original));
       if (existing) {
         if (translation && !hasTranslation(existing.translation, translation)) {
           await updateWord(existing.id, { translation: mergeTranslation(existing.translation, translation) });
@@ -202,6 +203,9 @@ export default function AddWords() {
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-sm text-ink-weak">
+            Ze rijden meteen mee. Hun halte en hun zinnen krijgen ze één keer per week; tot die tijd oefen je ze los.
+          </p>
           <Button className="mt-4" disabled={stillTranslating || saving || readyCount === 0} onClick={() => void confirmAll()}>
             {readyCount === 1 ? '1 woord bewaren' : `${readyCount} woorden bewaren`}
           </Button>

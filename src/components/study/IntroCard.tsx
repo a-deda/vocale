@@ -1,6 +1,9 @@
 import { Check, X } from 'lucide-react';
 import type { Word } from '@/types/word';
 import { TextAction } from '@/components/vocale/Primitives';
+import { Marked } from '@/components/ring/SentenceBoard';
+import { PAROLE } from '@/components/tram/lines';
+import type { Stage } from '@/lib/ring/ride';
 import { cn } from '@/lib/utils';
 import WordScreen, { ItalianPrompt } from './WordScreen';
 import type { SessionFrame } from './WordScreen';
@@ -8,6 +11,8 @@ import type { SessionFrame } from './WordScreen';
 interface IntroCardProps {
   frame:    SessionFrame;
   word:     Word;
+  /** Een zin waarin je het woord meteen aan het werk ziet. */
+  stage?:   Stage;
   options:  string[];
   selected: string | null;
   correct:  string;
@@ -17,10 +22,22 @@ interface IntroCardProps {
 
 /** Meerkeuze, alleen om kennis te maken. Daarna wordt dit woord getypt. */
 export default function IntroCard({
-  frame, word, options, selected, correct, onSelect, onEdit,
+  frame, word, stage, options, selected, correct, onSelect, onEdit,
 }: IntroCardProps) {
   return (
-    <WordScreen frame={frame} label="Nieuw woord. Wat betekent het?" prompt={<ItalianPrompt word={word.original} />}>
+    <WordScreen
+      frame={frame} label="Nieuw woord. Wat betekent het?"
+      prompt={
+        <>
+          <ItalianPrompt word={word.original} />
+          {stage && (
+            <p lang="it" className={cn('mt-2.5 text-lg leading-snug', PAROLE.soft)}>
+              <Marked pieces={stage.sentence.it} wordId={word.id} />
+            </p>
+          )}
+        </>
+      }
+    >
       <div className="grid gap-2.5" role="group" aria-label="Kies de betekenis">
         {options.map(option => {
           const isRight = selected !== null && option === correct;

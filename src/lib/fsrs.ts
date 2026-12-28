@@ -466,98 +466,18 @@ function introDue(states: Partial<Record<FsrsMode, FsrsState>>, today: string): 
   return earliest ?? today;
 }
 
-// Van de gloednieuwe woorden in één sessie krijgen er hooguit zoveel een
-// luister-intro; de rest wordt via meerkeuze geïntroduceerd. Zo blijft het
-// aandeel audio-oefeningen behapbaar.
-const MAX_NEW_INTRO_LISTEN = 7;
-
 /**
- * Bouw de wachtrij voor een studiesessie.
+ * Wanneer moet dit woord weer getypt worden? Null voor een woord dat nog nooit
+ * langskwam.
  *
- * Kernregel (zie PRODUCT-doel): luisteren en meerkeuze zijn uitsluitend
- * kennismakings­vormen voor gloednieuwe woorden. Zodra een woord op welke
- * manier dan ook is geïntroduceerd, wordt het altijd getypt — nooit meer
- * via luisteren of meerkeuze.
- *
- * Per woord geldt dus exact één van drie situaties:
- *   1. Al getypt (heeft `typed_nl_it`-state) → enkel getypte reviews als ze due zijn.
- *   2. Geïntroduceerd via luisteren/meerkeuze maar nog niet getypt → moet nú getypt.
- *   3. Gloednieuw (geen enkele state) → één kennismaking via luisteren óf meerkeuze.
+ * Luisteren en meerkeuze zijn uitsluitend kennismaking. Is een woord op welke
+ * manier dan ook gezien, dan wordt het daarna altijd getypt.
  */
-export function buildSession(
-  cardStates: Record<string, Partial<Record<FsrsMode, FsrsState>>>,
-  today: string,
-  maxReviews: number,
-): QueueItem[] {
-  const overdue:  QueueItem[] = []; // getypte reviews die due zijn (situatie 1)
-  const toType:   QueueItem[] = []; // geïntroduceerd maar nog niet getypt (situatie 2)
-  const brandNew: string[]    = []; // nog nooit gezien (situatie 3)
-
-  for (const cardId of Object.keys(cardStates)) {
-    const states = cardStates[cardId] ?? {};
-    const hasTyped    = !!states[TYPED_MODE];
-    const hasAnyState = FSRS_MODES.some(m => !!states[m]);
-
-    if (hasTyped) {
-      // Situatie 1: al geïntroduceerd én getypt → uitsluitend getypte reviews.
-      const s = states[TYPED_MODE]!;
-      if (s.dueDate && s.dueDate <= today) {
-        overdue.push({ cardId, mode: TYPED_MODE, dueDate: s.dueDate });
-      }
-      continue;
-    }
-
-    if (hasAnyState) {
-      // Situatie 2: ooit gezien (luisteren/meerkeuze), maar nog niet via typen
-      // geproduceerd → de enige volgende stap is typen, nooit opnieuw herkennen.
-      // Wél op het ritme van de kennismaking: anders komt zo'n woord elke dag
-      // terug tot het een keer getypt is.
-      const due = introDue(states, today);
-      if (due <= today) toType.push({ cardId, mode: TYPED_MODE, dueDate: due });
-      continue;
-    }
-
-    // Situatie 3: gloednieuw woord, nog nooit gezien.
-    brandNew.push(cardId);
-  }
-
-  // Verdeel nieuwe woorden over luister- en meerkeuze-intro's.
-  fisherYates(brandNew);
-  const recognitionNew: QueueItem[] = brandNew.map((cardId, idx) => ({
-    cardId,
-    mode:    idx < MAX_NEW_INTRO_LISTEN ? 'listen_type' : 'mc',
-    dueDate: null,
-  }));
-
-  // Oudste due-datum eerst; cap op maxReviews zodat een sessie nooit
-  // ongelimiteerd groeit bij een grote achterstand.
-  overdue.sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
-  const cappedOverdue = overdue.slice(0, maxReviews);
-
-  fisherYates(toType);
-  fisherYates(recognitionNew);
-
-  // Vul de resterende ruimte afwisselend met te-typen en nieuwe woorden.
-  const freeSlots = Math.max(0, maxReviews - cappedOverdue.length);
-  const pools     = [toType, recognitionNew].filter(p => p.length > 0);
-
-  const pool: QueueItem[] = [];
-  let i = 0;
-  while (pool.length < freeSlots && pools.some(p => p.length > 0)) {
-    const p = pools[i % pools.length];
-    if (p.length > 0) pool.push(p.shift()!);
-    i++;
-  }
-
-  fisherYates(pool);
-  return [...cappedOverdue, ...pool];
-}
-
-function fisherYates<T>(arr: T[]): void {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
+export function wordDue(states: Partial<Record<FsrsMode, FsrsState>>, today: string): string | null {
+  const typed = states[TYPED_MODE];
+  if (typed) return typed.dueDate ?? today;
+  if (!FSRS_MODES.some(m => !!states[m])) return null;
+  return introDue(states, today);
 }
 
 // ─── WOORDTOESTAND VANUIT FSRS ───────────────────────────────────────────────

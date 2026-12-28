@@ -14,7 +14,7 @@ import { wordMinutes } from '@/lib/route';
 import { useBack } from '@/lib/use-back';
 import { cn } from '@/lib/utils';
 
-const SESSION_SIZES = [12, 18, 24, 32];
+const SESSION_SIZES = [10, 15, 20, 30];
 
 const AI_TEXT: Record<AiState, [string, string]> = {
   unknown: ['Wordt nagekeken', ''],
@@ -86,10 +86,10 @@ export default function Menu() {
         )}
 
         <section>
-          <Label>Woorden per les</Label>
+          <Label>Woorden per halte</Label>
           <p className="mt-0.5 text-sm text-ink-weak">{stats.dailyGoal} woorden is ongeveer {wordMinutes(stats.dailyGoal)} minuten.</p>
           <Choice
-            label="Woorden per les" className="mt-3" value={stats.dailyGoal}
+            label="Woorden per halte" className="mt-3" value={stats.dailyGoal}
             options={SESSION_SIZES.map(n => ({ value: n, label: n }))}
             onChange={dailyGoal => void updateStats({ dailyGoal })}
           />

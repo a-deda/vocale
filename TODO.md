@@ -117,3 +117,16 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [ ] Na drie weken kijken of de weekles vaak genoeg wordt afgemaakt. Zo niet: korter maken, niet strenger
 - [ ] Na een maand kijken welke constructies steeds bovenaan staan en of de oefenbank daar genoeg variatie heeft
 - [ ] Op een echte iPhone nagaan: toetsenbord in een les, voorlezen, app op het beginscherm
+
+---
+
+## 11. De ringlijn en woorden in zinnen
+
+- [x] Vierentwintig haltes, één per dag; de achterstand is weg
+- [x] Woorden oefenen in zinnen, los terug wat je mist, en een zin rangeren aan het eind
+- [x] Grammatica put uit dezelfde zinnen
+- [x] Eén ring op Vandaag, Woorden, Grammatica en het eindscherm
+- [ ] Migratie `20261228000000_add_sentences.sql` draaien en de zinnen laden
+- [ ] Geplande taak die nieuwe woorden een halte en zinnen geeft
+- [ ] Na een ronde kijken of je de zin herkent in plaats van het woord. Zo ja: meer zinnen per woord, of wisselende blokken
+- [ ] Na zes weken kijken of een halte nog genoeg te doen geeft. Zitten de woorden vast, dan zijn nieuwe woorden de brandstof

@@ -11,11 +11,13 @@ import WritingTask from '@/components/grammar/WritingTask';
 import { CAPOLINEA, LEZIONE, lineName, lineOfConstruction, RIPASSO } from '@/components/tram/lines';
 import type { LineStyle } from '@/components/tram/lines';
 import { BackHeader, Button, Notice, Screen, SessionScreen } from '@/components/vocale/Primitives';
-import { weekStart } from '@/lib/dates';
+import { dayKeyOf, weekStart } from '@/lib/dates';
 import { construction as info, isConstructionId } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import { lessonExercises } from '@/lib/grammar/lessons';
 import { shown } from '@/lib/grammar/pattern';
+import { grammarFromSentences, weekWagons } from '@/lib/ring/grammar';
+import { isCompleted } from '@/lib/streak';
 import { answer, currentStep, plannable, proceed, startLesson, tally, write } from '@/lib/grammar/player';
 import type { PlayerState } from '@/lib/grammar/player';
 import { daysUntilDue } from '@/lib/grammar/schedule';
@@ -28,6 +30,8 @@ import type { Bank } from '@/lib/grammar/use-bank';
 import { useBack } from '@/lib/use-back';
 import type { SessionKind } from '@/types/word';
 
+/** Zoveel zinnen van je eigen haltes sluiten de weekles af. */
+const WEEK_WAGONS = 4;
 /** Langer stilstaan dan dit is weggelopen, geen studietijd. */
 const MAX_STEP_SECONDS = 180;
 /** Zoveel antwoorden in een afgebroken weekles tellen als een gewone les. */
@@ -46,7 +50,7 @@ export default function Lesson(props: { deep?: boolean }) {
 function LessonLoader({ deep = false }: { deep?: boolean }) {
   const { topic, lessonId } = useParams();
   const navigate = useNavigate();
-  const { userId } = useStore();
+  const { userId, sessions } = useStore();
   const grammar = useGrammar();
   const bank = useBank();
   const back = useBack('/');
@@ -63,18 +67,27 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
   // zou de les anders onder je handen herschikken.
   const [initial, setInitial] = useState<PlayerState | 'empty' | null>(null);
   useEffect(() => {
-    if (!bank || bank === 'failed' || !grammar.ready || !userId || !type || initial) return;
+    if (!bank || bank === 'failed' || !grammar.ready || grammar.sentenceState === 'loading' || !userId || !type || initial) return;
     if (type === 'deep') {
       const saved = readDeep(userId, weekStart(grammar.today), subject!);
       if (saved) { setInitial(saved); return; }
     }
-    const pool: Exercise[] = [...bank.BANK_EXERCISES, ...grammar.lessonItems, ...grammar.aiItems];
+    const pool: Exercise[] = [
+      ...bank.BANK_EXERCISES, ...grammar.lessonItems, ...grammar.aiItems, ...grammarFromSentences(grammar.sentences),
+    ];
     const input = { pool, logs: grammar.logs };
     const known = grammar.practised;
     let plan: LessonPlan;
     if (type === 'grammar') plan = buildShortLesson(subject!, input, !known.includes(subject!));
     else if (type === 'mix') plan = buildMix(known, input);
-    else if (type === 'deep') plan = buildDeepLesson(subject!, bank.BANK[subject!], grammar.lessonItems, input, known);
+    else if (type === 'deep') {
+      const monday = weekStart(grammar.today);
+      const ridden = sessions.filter(s => s.construction && isCompleted(s) && dayKeyOf(s.date) >= monday).map(s => s.construction!);
+      plan = buildDeepLesson(
+        subject!, bank.BANK[subject!], grammar.lessonItems, input, known,
+        weekWagons(grammar.sentences, ridden, WEEK_WAGONS),
+      );
+    }
     else {
       const lesson = lessonId ? grammar.lessons.find(l => l.id === lessonId) : undefined;
       const items = lesson ? lessonExercises(lesson) : lessonId ? [] : grammar.lessonItems;
@@ -84,7 +97,7 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
     }
     const count = plan.stages.reduce((n, s) => n + s.exercises.length, 0);
     setInitial(count === 0 ? 'empty' : startLesson(plan));
-  }, [bank, grammar, userId, type, subject, lessonId, initial, round]);
+  }, [bank, grammar, sessions, userId, type, subject, lessonId, initial, round]);
 
   const again = useCallback(() => { setInitial(null); setRound(r => r + 1); }, []);
 

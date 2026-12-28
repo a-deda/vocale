@@ -7,12 +7,14 @@ import DayLine from '@/components/tram/DayLine';
 import Ticket from '@/components/tram/Ticket';
 import { Notice, Screen, ScreenHeader } from '@/components/vocale/Primitives';
 import { dateItalian, dayKeyOf, weekdayItalian } from '@/lib/dates';
+import { ringStop } from '@/lib/ring/stops';
 import { studiedDays, kindOf } from '@/lib/streak';
 
 /** Vandaag: het kaartje met je reeks, en de lijn met wat er te doen is. */
 export default function Today() {
   const { words, sessions, stats, loading } = useStore();
-  const { today, route, streak, weeks, ready } = useGrammar();
+  const { today, route, streak, weeks, ready, lap } = useGrammar();
+  const nextStop = lap && !lap.closed ? ringStop(lap.next) : null;
 
   const studied = useMemo(() => studiedDays(sessions), [sessions]);
   const todays = useMemo(() => sessions.filter(s => dayKeyOf(s.date) === today), [sessions, today]);
@@ -63,8 +65,10 @@ export default function Today() {
           {route.finished && (
             <Notice title="Alle haltes van vandaag gedaan." className="mb-3">
               {done && `Je oefende ${done}. `}
-              Morgen staat er een nieuwe lijn klaar. Wil je door, kies dan zelf een onderwerp bij{' '}
-              <Link to="/grammatica" className="font-semibold text-ink underline underline-offset-4">Grammatica</Link>.
+              Morgen staat er een nieuwe lijn klaar. Wil je door,{' '}
+              {nextStop
+                ? <>rijd dan vast naar <Link to="/studeren" className="font-semibold text-ink underline underline-offset-4"><span lang="it">{nextStop.name}</span></Link>.</>
+                : <>kies dan zelf een onderwerp bij <Link to="/grammatica" className="font-semibold text-ink underline underline-offset-4">Grammatica</Link>.</>}
             </Notice>
           )}
           <DayLine route={route} />
@@ -78,7 +82,7 @@ export default function Today() {
                 </Link>
               }
             >
-              De halte Parole vult zich zodra je woorden toevoegt. Eén per regel, de vertaling mag de app maken.
+              De ringlijn vult zich zodra je woorden toevoegt. Eén per regel, de vertaling mag de app maken.
             </Notice>
           )}
         </div>

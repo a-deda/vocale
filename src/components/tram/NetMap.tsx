@@ -1,12 +1,14 @@
 import { constructionsOnLine, LINES } from '@/lib/grammar/constructions';
 import type { ConstructionId, LineId } from '@/lib/grammar/constructions';
 import type { Progress } from '@/lib/grammar/schedule';
+import type { Lap } from '@/lib/ring/lap';
+import { RingLine } from '@/components/ring/RingLine';
 import { grammarLine } from './lines';
 
 /**
- * De netkaart: vijf lijnen, twintig haltes. Hoe voller een halte, hoe beter je hem
- * kent. De kaart is het overzicht; de lijst eronder is om op te tikken en voor
- * schermlezers.
+ * De netkaart: vijf grammaticalijnen met twintig haltes, en daaromheen de ring met
+ * je woorden. Hoe voller een halte, hoe beter je hem kent. De kaart is het
+ * overzicht; de lijst eronder is om op te tikken en voor schermlezers.
  */
 
 type Point = [number, number];
@@ -54,9 +56,18 @@ export function StationMark({ state, x = 0, y = 0, r = 7 }: { state: Progress; x
   );
 }
 
-export default function NetMap({ states }: { states: Record<ConstructionId, Progress> }) {
+/** Rand om de lijnen heen voor de ring. */
+const FRAME = 34;
+
+export default function NetMap({ states, ring }: {
+  states: Record<ConstructionId, Progress>;
+  /** Zonder haltes voor je woorden is er nog geen ring. */
+  ring?: { stops: string[]; lap: Lap } | null;
+}) {
+  const box = ring ? `${-FRAME} ${-FRAME} ${360 + 2 * FRAME} ${236 + 2 * FRAME}` : '0 0 360 236';
   return (
-    <svg viewBox="0 0 360 236" className="block w-full" aria-hidden>
+    <svg viewBox={box} className="block w-full" aria-hidden>
+      {ring && <RingLine stops={ring.stops} lap={ring.lap} box={[14 - FRAME, 20 - FRAME, 346 + FRAME, 222 + FRAME]} scale={0.9} />}
       {[...LINES].reverse().map(line => (
         <path
           key={line.id}

@@ -77,7 +77,7 @@ export default function AnchorChart({ points }: { points: AnchorPoint[] }) {
       </div>
 
       <p className="mt-1 text-sm text-ink-weak">
-        Totaal aan het eind van elke maand.{futureCount > 0 && ' Een open staaf is een prognose.'}
+        Totaal aan het eind van elke maand.{futureCount > 0 && ' Een open staaf is een prognose, als je elke dag een halte doet en alles weet.'}
       </p>
     </div>
   );

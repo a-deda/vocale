@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { StudySession, Word } from '@/types/word';
 
@@ -72,6 +72,8 @@ import Menu from '@/pages/Menu';
 import Stats from '@/pages/Stats';
 import Terminus from '@/pages/Terminus';
 import Today from '@/pages/Today';
+import RingStop from '@/pages/RingStop';
+import Study from '@/pages/Study';
 import Words from '@/pages/Words';
 
 const session = (over: Partial<StudySession>): StudySession => ({
@@ -128,6 +130,8 @@ async function renderAt(path: string) {
         <Routes>
           <Route path="/" element={<Today />} />
           <Route path="/woorden" element={<Words />} />
+          <Route path="/halte/:halte" element={<RingStop />} />
+          <Route path="/studeren" element={<Study />} />
           <Route path="/toevoegen" element={<AddWords />} />
           <Route path="/grammatica" element={<Grammar />} />
           <Route path="/grammatica/:id" element={<Construction />} />
@@ -152,8 +156,8 @@ describe('vandaag', () => {
 
     expect(await screen.findByText('dagen op rij')).toBeInTheDocument();
     expect(container.textContent).toContain('Eén korte les stempelt vandaag af.');
-    // w1 stond al open en w2 vervalt vandaag; w4 is nieuw en komt erbij.
-    expect(screen.getByText('3 woorden aan de beurt')).toBeInTheDocument();
+    // Zonder haltes is er geen ring, maar oefenen kan gewoon.
+    expect(screen.getByText('Je woorden')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Parole' })).toBeInTheDocument();
     expect(screen.getByText('Weekles, het eindpunt van deze week')).toBeInTheDocument();
   });
@@ -179,22 +183,74 @@ describe('vandaag', () => {
   });
 });
 
+describe('de ringlijn', () => {
+  const STOPS = ['casa', 'cucina'];
+  const sentence = (n: number, over: Row = {}) => ({
+    id: `z${n}`, it: '[1:La soglia] è molto alta.', nl: '[1:De drempel] is erg hoog.', word_ids: ['w1'],
+    theme: 'casa', construction: null, hint: null, form: null, retired: false, ...over,
+  });
+  beforeEach(() => {
+    const words = H.store.words as Word[];
+    H.store = { ...H.store, words: words.map((w, i) => ({ ...w, category: STOPS[i % 2] })) };
+    H.tables.sentences = [sentence(1), sentence(2, { it: 'Weg.', retired: true })];
+  });
+
+  it('zet de eerstvolgende halte op de lijn van vandaag, zonder getal om tegenop te zien', async () => {
+    const { container } = await renderAt('/');
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeInTheDocument();
+    expect(screen.getByText('Ringlijn, halte 1 van 2')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/aan de beurt|achterstand/);
+  });
+
+  it('wacht na een lange pauze bij de halte waar je bleef', async () => {
+    H.store = { ...H.store, sessions: [session({ date: '2026-04-01T09:00:00.000Z', construction: 'casa' })] };
+    const { container } = await renderAt('/');
+    expect(await screen.findByRole('heading', { name: 'Cucina' })).toBeInTheDocument();
+    expect(container.textContent).toContain('De tram bleef hier op je wachten');
+  });
+
+  it('toont bij woorden de ring, de haltes en de hele lijst', async () => {
+    await renderAt('/woorden');
+    expect(screen.getByText('Ronde 1, halte 1 van 2')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Casa|Cucina/ }).map(a => a.getAttribute('href'))).toEqual(['/halte/casa', '/halte/cucina']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Alle woorden' }));
+    expect(screen.getByText('sfiorare')).toBeInTheDocument();
+  });
+
+  it('laat bij een halte haar woorden zien, met zinnen die kloppen', async () => {
+    const { container } = await renderAt('/halte/casa');
+    expect(screen.getByRole('heading', { name: 'Casa' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Begin' })).toHaveAttribute('href', '/studeren/casa');
+    expect(await screen.findByText('De drempel is erg hoog.')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('Weg.');
+    expect(screen.queryByText('sciupare')).not.toBeInTheDocument();
+  });
+
+  it('noemt een halte zonder woorden gewoon leeg', async () => {
+    await renderAt('/halte/teatro');
+    expect(screen.getByText('Deze halte heeft nog geen woorden')).toBeInTheDocument();
+  });
+
+  it('oefent zonder zinnentabel gewoon door met losse woorden', async () => {
+    H.tables.sentences = null;
+    await renderAt('/studeren');
+    expect(await screen.findByLabelText('Je antwoord in het Italiaans')).toBeInTheDocument();
+  });
+
+  it('rekent de cijfers per halte uit', async () => {
+    await renderAt('/cijfers');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Woorden' }));
+    expect(screen.getByText('Wat je nu kent')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Cucina/ })).toHaveAttribute('href', '/halte/cucina');
+  });
+});
+
 describe('woorden', () => {
   it('toont de staat van je woorden en elk woord met zijn houdbaarheid', async () => {
     await renderAt('/woorden');
     expect(screen.getByText('4 woorden in je bank')).toBeInTheDocument();
     expect(screen.getByText('140 d')).toBeInTheDocument();
     expect(screen.getByText('sfiorare')).toBeInTheDocument();
-  });
-
-  it('opent een dag, met het zwakste woord bovenaan', async () => {
-    await renderAt('/woorden');
-    fireEvent.click(screen.getByRole('button', { name: 'Toon een dag' }));
-
-    const panel = screen.getByText('2 woorden').closest('section, div[role], aside') as HTMLElement
-      ?? screen.getByText('2 woorden').parentElement!.parentElement!;
-    const words = within(panel).getAllByText(/la soglia|sciupare/).map(e => e.textContent);
-    expect(words[0]).toContain('la soglia');
   });
 
   it('zoekt in beide talen', async () => {
@@ -322,8 +378,8 @@ describe('de weekles', () => {
 describe('instellingen', () => {
   it('stelt de lengte van een les en de dag van de weekles in', async () => {
     await renderAt('/menu');
-    fireEvent.click(screen.getByRole('button', { name: '12' }));
-    expect(H.store.updateStats).toHaveBeenCalledWith({ dailyGoal: 12 });
+    fireEvent.click(screen.getByRole('button', { name: '15' }));
+    expect(H.store.updateStats).toHaveBeenCalledWith({ dailyGoal: 15 });
     expect(screen.getByText('Dag van de weekles')).toBeInTheDocument();
     expect(await screen.findByText('Staat uit.')).toBeInTheDocument();
   });

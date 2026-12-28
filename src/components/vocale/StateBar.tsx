@@ -25,10 +25,10 @@ export default function StateBar({ counts }: { counts: StateCounts }) {
           <div key={s.key} className={cn('min-w-[8px]', s.bg)} style={{ flex: counts[s.key] }} />
         ))}
       </div>
-      <dl className="mt-3 grid grid-cols-4 gap-2">
+      <dl className="mt-3 grid grid-cols-4 gap-x-1 min-[360px]:gap-x-2">
         {SEGMENTS.map(s => (
           <div key={s.key}>
-            <dt className="flex items-center gap-1.5 text-sm text-ink-weak">
+            <dt className="flex items-center gap-1 text-[13px] text-ink-weak min-[360px]:gap-1.5 min-[360px]:text-sm">
               <span className={cn('h-2.5 w-2.5 flex-none rounded-[3px]', s.bg)} aria-hidden />{s.label}
             </dt>
             <dd className="sign text-xl">{counts[s.key]}</dd>

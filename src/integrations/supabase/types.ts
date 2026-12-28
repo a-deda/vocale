@@ -257,6 +257,48 @@ export type Database = {
         }
         Relationships: []
       }
+      sentences: {
+        Row: {
+          construction: string | null
+          created_at: string
+          form: string | null
+          hint: string | null
+          id: string
+          it: string
+          nl: string
+          retired: boolean
+          theme: string | null
+          user_id: string
+          word_ids: string[]
+        }
+        Insert: {
+          construction?: string | null
+          created_at?: string
+          form?: string | null
+          hint?: string | null
+          id?: string
+          it: string
+          nl: string
+          retired?: boolean
+          theme?: string | null
+          user_id?: string
+          word_ids?: string[]
+        }
+        Update: {
+          construction?: string | null
+          created_at?: string
+          form?: string | null
+          hint?: string | null
+          id?: string
+          it?: string
+          nl?: string
+          retired?: boolean
+          theme?: string | null
+          user_id?: string
+          word_ids?: string[]
+        }
+        Relationships: []
+      }
       study_sessions: {
         Row: {
           client_id: string | null

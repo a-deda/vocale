@@ -13,7 +13,7 @@ import type { ConstructionModule, Exercise, ExerciseKind, GrammarLog, Theory, Wr
 
 export type LessonType = 'grammar' | 'lesson' | 'mix' | 'deep';
 
-export type StageId = 'uitleg' | 'vorm' | 'gebruik' | 'vertalen' | 'les' | 'door-elkaar' | 'schrijven';
+export type StageId = 'uitleg' | 'vorm' | 'gebruik' | 'vertalen' | 'les' | 'door-elkaar' | 'woorden' | 'schrijven';
 
 export interface Stage {
   id: StageId;
@@ -85,15 +85,16 @@ export function isFixed(history: Map<string, History>, exerciseId: string): bool
 
 /**
  * Volgorde waarin oefeningen aan de beurt zijn: eerst wat de vorige keer misging,
- * dan wat je nog nooit zag, dan wat het langst geleden is. Persoonlijke
- * oefeningen (les, eigen fout, AI) gaan binnen elke groep voor op de vaste bank.
+ * dan wat je nog nooit zag, dan wat het langst geleden is. Oefeningen uit je
+ * eigen fouten (les, zelf ingevoerd, AI) gaan binnen elke groep voor; de vaste
+ * bank en de zinnen met je eigen woorden loten om de rest.
  */
 export function byNeed(pool: Exercise[], logs: GrammarLog[], rng: Rng): Exercise[] {
   const history = historyOf(logs);
   const rank = (e: Exercise) => {
     const h = history.get(e.id);
     const group = !h ? 1 : h.correct ? 2 : 0;
-    return group * 2 + (e.source === 'bank' ? 1 : 0);
+    return group * 2 + (e.source === 'bank' || e.source === 'words' ? 1 : 0);
   };
   return shuffle(pool, rng).sort((a, b) => {
     const diff = rank(a) - rank(b);
@@ -224,6 +225,8 @@ function interleave(ids: ConstructionId[], pool: Exercise[], logs: GrammarLog[],
 export function buildDeepLesson(
   id: ConstructionId, module: ConstructionModule, lessonItems: Exercise[],
   { pool, logs, rng = Math.random }: Input, practised: ConstructionId[],
+  /** Zinnen van de haltes waar je deze week was. */
+  week: Exercise[] = [],
 ): LessonPlan {
   const own = byNeed(pool.filter(e => e.construction === id && e.source !== 'lesson'), logs, rng);
   const used = new Set<string>();
@@ -258,6 +261,7 @@ export function buildDeepLesson(
     stage('vertalen', 'Vertalen', 'Van Nederlands naar Italiaans', vertalen),
     stage('les', 'Uit je les', 'Wat je toen zei, nu goed', les),
     stage('door-elkaar', 'Door elkaar', 'Zelf kiezen welke vorm je nodig hebt', mixed),
+    stage('woorden', 'Je woorden', 'Zinnen van de haltes van deze week', week),
     stage('schrijven', 'Zelf schrijven', 'Een paar zinnen over jezelf', [], writing),
   ].filter(s => s.id === 'uitleg' || s.exercises.length > 0 || s.writing.length > 0);
 

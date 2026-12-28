@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -29,7 +29,10 @@ const H = vi.hoisted(() => {
     words: [makeWord()] as ReturnType<typeof makeWord>[],
     fsrsStates: {} as Record<string, Record<string, unknown>>,
     queue: [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }] as
-      { cardId: string; mode: string; dueDate: string | null }[],
+      { cardId: string; mode: string; dueDate: string | null; stage?: unknown }[],
+    shunting: [] as unknown[],
+    ring: { lap: null, stops: [] } as { lap: unknown; stops: unknown[] },
+    retire: vi.fn((_id: string) => Promise.resolve(true)),
     updateWord: vi.fn(() => Promise.resolve()),
     upsertFsrsState: vi.fn((_id: string, _mode: string, _state: unknown) => Promise.resolve()),
     addReviewLog: vi.fn((_log: Record<string, unknown>) => Promise.resolve()),
@@ -66,6 +69,8 @@ vi.mock('@/components/GrammarProvider', () => ({
     streak: { days: 1, doneToday: true, covering: 0 },
     weeks: { weeks: 0, longest: 0, doneThisWeek: false },
     route: { stops: [], finished: true },
+    sentences: [], sentenceState: 'ready', retire: H.state.retire, ai: 'off',
+    boarding: () => [], ...H.state.ring,
   }),
 }));
 
@@ -74,10 +79,10 @@ vi.mock('@/components/GrammarProvider', () => ({
 // omgevingsvariabelen.
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
-// Maak de wachtrij deterministisch; laat de rest van fsrs (grading) echt.
-vi.mock('@/lib/fsrs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/fsrs')>();
-  return { ...actual, buildSession: () => H.state.queue };
+// Maak de rit deterministisch; de rest (nakijken, plannen) blijft echt.
+vi.mock('@/lib/ring/ride', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ring/ride')>();
+  return { ...actual, composeRide: () => ({ cards: H.state.queue, shunting: H.state.shunting }) };
 });
 
 import Study from '@/pages/Study';
@@ -93,6 +98,9 @@ beforeEach(() => {
   H.state.words = [H.makeWord()];
   H.state.fsrsStates = {};
   H.state.queue = [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }];
+  H.state.shunting = [];
+  H.state.ring = { lap: null, stops: [] };
+  H.state.retire.mockClear();
   H.state.updateWord.mockClear();
   H.state.upsertFsrsState.mockClear();
   H.state.addReviewLog.mockClear();
@@ -106,7 +114,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
 
     const input = screen.getByPlaceholderText(IT_INPUT);
     fireEvent.change(input, { target: { value: 'fout-antwoord' } });
-    fireEvent.click(screen.getByText('Controleer'));
+    fireEvent.click(screen.getByText('Nakijken'));
 
     // Feedback zichtbaar, inclusief het juiste antwoord
     expect(screen.getByText('Nog niet')).toBeInTheDocument();
@@ -114,7 +122,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
 
     // Correctie-opties aanwezig — de oefening is NIET doorgesprongen
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
-    expect(screen.getByText('Aanpassen')).toBeInTheDocument();
+    expect(screen.getByText('Woord aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
     expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
   });
@@ -123,7 +131,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     renderStudy();
 
     fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'fout' } });
-    fireEvent.click(screen.getByText('Controleer'));
+    fireEvent.click(screen.getByText('Nakijken'));
     fireEvent.click(screen.getByText('Toch goed rekenen'));
 
     // Sessie afgerond met 1 goed woord; het woord zelf is niet aangepast
@@ -141,10 +149,10 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     renderStudy();
 
     fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'parlare' } });
-    fireEvent.click(screen.getByText('Controleer'));
+    fireEvent.click(screen.getByText('Nakijken'));
     expect(screen.getByText('Nog niet')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Aanpassen'));
+    fireEvent.click(screen.getByText('Woord aanpassen'));
     fireEvent.click(screen.getByText(/Mijn antwoord overnemen/));
     fireEvent.click(screen.getByText('Opslaan'));
 
@@ -161,10 +169,10 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
 
     // Prompt toont het Italiaans; gebruiker typt een geldig synoniem dat nog niet opgeslagen is
     fireEvent.change(screen.getByPlaceholderText(NL_INPUT), { target: { value: 'kletsen' } });
-    fireEvent.click(screen.getByText('Controleer'));
+    fireEvent.click(screen.getByText('Nakijken'));
     expect(screen.getByText('Nog niet')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Aanpassen'));
+    fireEvent.click(screen.getByText('Woord aanpassen'));
     fireEvent.click(screen.getByText(/Mijn antwoord toevoegen als betekenis/));
     fireEvent.click(screen.getByText('Opslaan'));
 
@@ -176,7 +184,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     renderStudy();
 
     fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'fout' } });
-    fireEvent.click(screen.getByText('Controleer'));
+    fireEvent.click(screen.getByText('Nakijken'));
     fireEvent.click(screen.getByText('Verder'));
 
     // Niet afgerond: hetzelfde woord komt terug om opnieuw te oefenen
@@ -195,7 +203,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     vi.useRealTimers();
 
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
-    expect(screen.getByText('Aanpassen')).toBeInTheDocument();
+    expect(screen.getByText('Woord aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
     expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
   });
@@ -223,7 +231,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('onbekend'));
     act(() => { vi.advanceTimersByTime(800); });
     vi.useRealTimers();
-    fireEvent.click(screen.getByText('Aanpassen'));
+    fireEvent.click(screen.getByText('Woord aanpassen'));
 
     // Bij meerkeuze is er geen "mijn antwoord overnemen"-knop
     expect(screen.queryByText(/Mijn antwoord/)).not.toBeInTheDocument();
@@ -241,7 +249,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
       renderStudy();
 
       fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'parlare' } });
-      fireEvent.click(screen.getByText('Controleer'));
+      fireEvent.click(screen.getByText('Nakijken'));
 
       // Correct: geen verdict-tekst, alleen de flits — en geen correctie-pauze
       expect(screen.queryByText('Nog niet')).not.toBeInTheDocument();
@@ -294,7 +302,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
       act(() => { vi.advanceTimersByTime(thinkMs); });
 
       fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'parlare' } });
-      fireEvent.click(screen.getByText('Controleer'));
+      fireEvent.click(screen.getByText('Nakijken'));
       // Het briefje komt met een korte vertraging op, zodat het niet met de
       // flits vecht.
       act(() => { vi.advanceTimersByTime(300); });
@@ -357,7 +365,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
         fireEvent.change(field, { target: { value: 'par' } });
         act(() => { vi.advanceTimersByTime(30_000); }); // daarna traag getikt
         fireEvent.change(field, { target: { value: 'parlare' } });
-        fireEvent.click(screen.getByText('Controleer'));
+        fireEvent.click(screen.getByText('Nakijken'));
         act(() => { vi.advanceTimersByTime(300); });
 
         const traagGetikt = screen.queryByText(/^\+\d/)!.textContent!;
@@ -372,7 +380,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
       try {
         renderStudy();
         fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'fout' } });
-        fireEvent.click(screen.getByText('Controleer'));
+        fireEvent.click(screen.getByText('Nakijken'));
         act(() => { vi.advanceTimersByTime(400); });
         expect(screen.queryByText(/^\+\d/)).not.toBeInTheDocument();
       } finally {
@@ -405,7 +413,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
         act(() => { vi.advanceTimersByTime(2000); });
 
         fireEvent.change(screen.getByPlaceholderText(IT_INPUT), { target: { value: 'parlare' } });
-        fireEvent.click(screen.getByText('Controleer'));
+        fireEvent.click(screen.getByText('Nakijken'));
 
         // Nog geen enkele timer vooruit: de write hoort al gedaan te zijn.
         expect(H.state.upsertFsrsState).toHaveBeenCalled();
@@ -452,5 +460,123 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe('Study – woorden in een zin', () => {
+  const stage = (open: string[]) => ({
+    open,
+    sentence: {
+      id: 'z1',
+      it: [{ text: 'Qualcuno ', wordId: null }, { text: 'bussa', wordId: 'w1' }, { text: ' alla ', wordId: null }, { text: 'porta', wordId: 'w2' }, { text: '.', wordId: null }],
+      nl: [{ text: 'Er ', wordId: null }, { text: 'klopt', wordId: 'w1' }, { text: ' iemand op de ', wordId: null }, { text: 'deur', wordId: 'w2' }, { text: '.', wordId: null }],
+    },
+  });
+  const type = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Het woord op de open plek'), { target: { value } });
+    fireEvent.click(screen.getByText('Nakijken'));
+  };
+  const flush = () => act(() => { vi.advanceTimersByTime(1100); });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    H.state.words = [
+      H.makeWord({ original: 'bussare', translation: 'kloppen' }),
+      H.makeWord({ id: 'w2', original: 'la porta', translation: 'de deur' }),
+      H.makeWord({ id: 'w3', original: "l'uscio", translation: 'de deur' }),
+    ];
+    H.state.queue = [
+      { cardId: 'w1', mode: 'typed_nl_it', dueDate: null, stage: stage(['w1', 'w2']) },
+      { cardId: 'w2', mode: 'typed_nl_it', dueDate: null, stage: stage(['w2']) },
+    ];
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  it('laat de zin plek voor plek vollopen, en verklapt het volgende woord niet', () => {
+    renderStudy();
+    expect(screen.queryByText('porta', { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByText('klopt')).toBeInTheDocument();
+    type('bussa');
+    flush();
+    expect(screen.getByText('bussa')).toBeInTheDocument();
+    type('porta');
+    flush();
+    expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
+    expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ wordsStudied: 2, correct: 2 });
+  });
+
+  it('rekent het hele werkwoord op de plek van een vorm bijna goed', () => {
+    renderStudy();
+    type('bussare');
+    expect(screen.getByText('Goed woord, andere vorm')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Verder'));
+    expect(H.state.upsertFsrsState).toHaveBeenCalledWith('w1', 'typed_nl_it', expect.anything());
+    // Bijna goed telt mee en hoeft niet opnieuw: het volgende gat is aan de beurt.
+    expect(screen.getByLabelText('Het woord op de open plek')).toBeInTheDocument();
+  });
+
+  it('laat een gemist woord later los terugkomen, zonder de zin', () => {
+    renderStudy();
+    type('finestra');
+    fireEvent.click(screen.getByText('Verder'));
+    type('porta');
+    flush();
+    expect(screen.getByPlaceholderText('typ het Italiaans')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Het woord op de open plek')).not.toBeInTheDocument();
+    expect(screen.getByText('kloppen')).toBeInTheDocument();
+  });
+
+  it('rekent een synoniem niet fout maar vraagt om het andere woord', () => {
+    renderStudy();
+    type('bussa');
+    flush();
+    type('uscio');
+    expect(screen.getByRole('status')).toHaveTextContent('uscio kan ook');
+    expect(H.state.upsertFsrsState).toHaveBeenCalledTimes(1);
+    type('porta');
+    flush();
+    expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ correct: 2 });
+  });
+
+  it('telt een antwoord met de eerste letter erbij niet als in één keer goed', () => {
+    H.state.queue = H.state.queue.slice(0, 1);
+    renderStudy();
+    fireEvent.click(screen.getByText('Eerste letter'));
+    type('bussa');
+    flush();
+    expect(screen.getByText('0 van 1 (0%)')).toBeInTheDocument();
+  });
+
+  it('haalt een zin weg die niet klopt, en vraagt het woord dan los', () => {
+    renderStudy();
+    type('finestra');
+    fireEvent.click(screen.getByText('Zin klopt niet'));
+    expect(H.state.retire).toHaveBeenCalledWith('z1');
+    expect(H.state.upsertFsrsState).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Het woord op de open plek')).not.toBeInTheDocument();
+    expect(screen.getByText('kloppen')).toBeInTheDocument();
+  });
+
+  it('bewaart bij welke halte de rit hoorde en laat daarna een zin rangeren', () => {
+    H.state.ring = {
+      stops: [{ key: 'casa', name: 'Casa', nl: '' }],
+      lap: { number: 1, visited: new Set(), size: 24, next: 'casa', today: [], closed: false, daysAway: null },
+    };
+    H.state.queue = H.state.queue.slice(0, 1);
+    H.state.shunting = [{
+      id: 'w_z1', construction: null, kind: 'order', source: 'words',
+      prompt: 'Er klopt iemand op de deur.', answer: 'Qualcuno bussa alla porta.', accept: ['Qualcuno bussa alla porta.'],
+    }];
+    renderStudy();
+    type('bussa');
+    flush();
+    expect(screen.getByText('Er klopt iemand op de deur.')).toBeInTheDocument();
+    expect(H.state.addSession).not.toHaveBeenCalled();
+    for (const tile of ['qualcuno', 'bussa', 'alla', 'porta']) fireEvent.click(screen.getByRole('button', { name: tile }));
+    fireEvent.click(screen.getByText('Nakijken'));
+    fireEvent.click(screen.getByText('Verder'));
+    expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
+    expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ construction: 'casa', completed: true, wordsStudied: 1 });
   });
 });

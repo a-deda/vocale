@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRoute } from './route';
 import type { RouteInput } from './route';
 import { rankConstructions } from '@/lib/grammar/priority';
+import { lapOf } from '@/lib/ring/lap';
 import { firstTryWords, perDay, perWeek } from './activity';
 import type { StudySession } from '@/types/word';
 
@@ -13,7 +14,7 @@ const session = (over: Partial<StudySession>): StudySession => ({
 });
 
 const input = (over: Partial<RouteInput> = {}): RouteInput => ({
-  today: TODAY, sessions: [], wordStates: { a: {}, b: {}, c: {} }, dailyGoal: 12,
+  today: TODAY, sessions: [], lap: null, rideCount: 12,
   ranking: rankConstructions({}, [], [], TODAY), picked: null, weekPick: null,
   openSentences: 0, practisedCount: 0, deepDay: 5, ...over,
 });
@@ -54,9 +55,28 @@ describe('de lijn van vandaag', () => {
     expect(buildRoute(input({ practisedCount: 3 })).stops[2]).toMatchObject({ id: 'ripasso' });
   });
 
-  it('slaat de woorden over als er niets aan de beurt is', () => {
-    const route = buildRoute(input({ wordStates: {} }));
+  it('slaat de woorden over als er geen woorden zijn', () => {
+    const route = buildRoute(input({ rideCount: 0 }));
     expect(route.stops.map(s => s.state)).toEqual(['free', 'next']);
+  });
+
+  it('zet de halte van de ring op de route, zonder te zeggen hoeveel er ligt', () => {
+    const lap = lapOf([], ['casa', 'cucina'], TODAY);
+    const [stop] = buildRoute(input({ lap })).stops;
+    expect(stop).toMatchObject({ title: 'Casa', detail: 'Wonen, kamers en meubels', to: '/studeren', lap: { position: 1, size: 2, number: 1 } });
+    expect(stop.reason).toBeNull();
+  });
+
+  it('houdt na een rit de naam van die halte vast', () => {
+    const sessions = [session({ construction: 'casa' })];
+    const [stop] = buildRoute(input({ sessions, lap: lapOf(sessions, ['casa', 'cucina'], TODAY) })).stops;
+    expect(stop).toMatchObject({ title: 'Casa', state: 'done', detail: '12 woorden gedaan', to: '/halte/casa', lap: { position: 1 } });
+  });
+
+  it('heet je na een lange pauze welkom bij de halte waar je bleef', () => {
+    const sessions = [session({ construction: 'casa', date: '2026-09-01T10:00:00' })];
+    const [stop] = buildRoute(input({ sessions, lap: lapOf(sessions, ['casa', 'cucina'], TODAY) })).stops;
+    expect(stop).toMatchObject({ title: 'Cucina', state: 'next', reason: 'De tram bleef hier op je wachten' });
   });
 
   it('maakt de weekles klaar vanaf de gekozen dag en rondt hem af', () => {

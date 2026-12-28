@@ -11,6 +11,10 @@ import { historyOf, isFixed } from '@/lib/grammar/session';
 import { useGrammarStore } from '@/lib/grammar/store';
 import type { OwnMistake } from '@/lib/grammar/store';
 import { readPick, savePick, usePrefs } from '@/lib/prefs';
+import { lapOf } from '@/lib/ring/lap';
+import { pickWords, tallyStops } from '@/lib/ring/ride';
+import { RING } from '@/lib/ring/stops';
+import { useSentences } from '@/lib/ring/store';
 import { buildRoute, pickForDay } from '@/lib/route';
 import type { Route } from '@/lib/route';
 import { liveStreak, weekStreak } from '@/lib/streak';
@@ -73,15 +77,29 @@ function useGrammarContext() {
     setPickVersion(v => v + 1);
   }, [userId, today, week]);
 
+  // ─── De ring ─────────────────────────────────────────────────────────────
+  const { sentences, sentenceState, retire } = useSentences(userId);
+  const tallies = useMemo(() => tallyStops(words, fsrsStates, today), [words, fsrsStates, today]);
+  /** Alleen haltes waar ook echt woorden bij horen, in rijrichting. */
+  const stops = useMemo(
+    () => RING.filter(s => tallies.byStop.has(s.key)).map(s => ({ ...s, ...tallies.byStop.get(s.key)! })),
+    [tallies],
+  );
+  const lap = useMemo(() => lapOf(sessions, stops.map(s => s.key), today), [sessions, stops, today]);
+
+  /** Wie er meerijdt naar deze halte; standaard de eerstvolgende. */
+  const boarding = useCallback((stop: string | null = lap?.next ?? null) => pickWords({
+    words, states: fsrsStates, today, goal: stats.dailyGoal, stop, lapSize: lap?.size ?? 1,
+  }), [words, fsrsStates, today, stats.dailyGoal, lap]);
+  const rideCount = useMemo(() => boarding().length, [boarding]);
+
   const route: Route = useMemo(() => buildRoute({
-    today, sessions,
-    wordStates: Object.fromEntries(words.map(w => [w.id, fsrsStates[w.id] ?? {}])),
-    dailyGoal: stats.dailyGoal,
+    today, sessions, lap, rideCount,
     ranking, picked: picks.day, weekPick: picks.week,
     openSentences,
     practisedCount: practised.length,
     deepDay: prefs.deepDay,
-  }), [today, sessions, words, fsrsStates, stats.dailyGoal, ranking, picks, openSentences, practised.length, prefs.deepDay]);
+  }), [today, sessions, lap, rideCount, ranking, picks, openSentences, practised.length, prefs.deepDay]);
 
   const streak = useMemo(() => liveStreak(stats, today), [stats, today]);
   const weeks = useMemo(() => weekStreak(sessions, today), [sessions, today]);
@@ -136,6 +154,7 @@ function useGrammarContext() {
     ...grammar, today, ranking, history, practised, openLessonItems, openSentences,
     prefs, setPrefs, route, streak, weeks, choose, ready: settled,
     ai, generating, freshCount, generateFor, topUp,
+    sentences, sentenceState, retire, lap, stops, known: tallies.all, boarding,
   };
 }
 
