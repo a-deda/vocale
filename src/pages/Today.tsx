@@ -67,7 +67,7 @@ export default function Today() {
               {done && `Je oefende ${done}. `}
               Morgen staat er een nieuwe lijn klaar. Wil je door,{' '}
               {nextStop
-                ? <>rijd dan vast naar <Link to="/studeren" className="font-semibold text-ink underline underline-offset-4"><span lang="it">{nextStop.name}</span></Link>.</>
+                ? <>rijd dan vast naar <Link to="/studeren" className="font-semibold text-ink underline underline-offset-4"><span lang="it">{nextStop.name}</span></Link> of doe een <Link to="/snelrit" className="font-semibold text-ink underline underline-offset-4">snelrit</Link>.</>
                 : <>kies dan zelf een onderwerp bij <Link to="/grammatica" className="font-semibold text-ink underline underline-offset-4">Grammatica</Link>.</>}
             </Notice>
           )}

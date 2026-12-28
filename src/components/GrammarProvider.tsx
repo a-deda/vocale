@@ -12,9 +12,11 @@ import { useGrammarStore } from '@/lib/grammar/store';
 import type { OwnMistake } from '@/lib/grammar/store';
 import { readPick, savePick, usePrefs } from '@/lib/prefs';
 import { lapOf } from '@/lib/ring/lap';
+import { besides, legMinutes, pickQuick, timetable } from '@/lib/ring/legs';
 import { pickWords, tallyStops } from '@/lib/ring/ride';
 import { RING } from '@/lib/ring/stops';
-import { useSentences } from '@/lib/ring/store';
+import { useErrorDays, useSentences } from '@/lib/ring/store';
+import { stumblingWords } from '@/lib/ring/stumbles';
 import { buildRoute, pickForDay } from '@/lib/route';
 import type { Route } from '@/lib/route';
 import { liveStreak, weekStreak } from '@/lib/streak';
@@ -23,7 +25,7 @@ import { liveStreak, weekStreak } from '@/lib/streak';
 const LOW_STOCK = 4;
 
 function useGrammarContext() {
-  const { words, fsrsStates, sessions, stats, userId } = useStore();
+  const { words, fsrsStates, sessions, stats, reviewLogs, userId } = useStore();
   const today = localDateKey();
   const grammar = useGrammarStore(userId);
   const [prefs, setPrefs] = usePrefs(userId);
@@ -91,15 +93,27 @@ function useGrammarContext() {
   const boarding = useCallback((stop: string | null = lap?.next ?? null) => pickWords({
     words, states: fsrsStates, today, goal: stats.dailyGoal, stop, lapSize: lap?.size ?? 1,
   }), [words, fsrsStates, today, stats.dailyGoal, lap]);
-  const rideCount = useMemo(() => boarding().length, [boarding]);
+  const aboard = useMemo(() => boarding(), [boarding]);
+  const rideCount = aboard.length;
+
+  const { days: errorDays, ready: stumblesReady } = useErrorDays(userId, reviewLogs);
+  const stumbles = useMemo(() => stumblingWords(words, fsrsStates, errorDays), [words, fsrsStates, errorDays]);
+  /** Zoveel losse woorden liggen klaar voor een snelrit. */
+  const quickCount = useMemo(() => pickQuick({ words, states: fsrsStates, today }).length, [words, fsrsStates, today]);
+  /** Tot de eerste tussenhalte, en als je blijft zitten. */
+  const rideMinutes = useMemo(() => {
+    const { hard, quick } = besides({ words, states: fsrsStates, today, picked: aboard, stumbles });
+    const minutes = timetable({ halt: aboard.length, quick: quick.length, stumble: hard.length, today }).map(legMinutes);
+    return { first: minutes[0] ?? 0, all: minutes.reduce((a, b) => a + b, 0) };
+  }, [words, fsrsStates, aboard, stumbles, today]);
 
   const route: Route = useMemo(() => buildRoute({
-    today, sessions, lap, rideCount,
+    today, sessions, lap, rideCount, rideMinutes,
     ranking, picked: picks.day, weekPick: picks.week,
     openSentences,
     practisedCount: practised.length,
     deepDay: prefs.deepDay,
-  }), [today, sessions, lap, rideCount, ranking, picks, openSentences, practised.length, prefs.deepDay]);
+  }), [today, sessions, lap, rideCount, rideMinutes, ranking, picks, openSentences, practised.length, prefs.deepDay]);
 
   const streak = useMemo(() => liveStreak(stats, today), [stats, today]);
   const weeks = useMemo(() => weekStreak(sessions, today), [sessions, today]);
@@ -155,6 +169,7 @@ function useGrammarContext() {
     prefs, setPrefs, route, streak, weeks, choose, ready: settled,
     ai, generating, freshCount, generateFor, topUp,
     sentences, sentenceState, retire, lap, stops, known: tallies.all, boarding,
+    stumbles, stumblesReady, quickCount,
   };
 }
 

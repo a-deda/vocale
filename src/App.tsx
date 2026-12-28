@@ -11,6 +11,7 @@ import Today from "./pages/Today";
 import Study from "./pages/Study";
 import Lesson from "./pages/Lesson";
 import Words from "./pages/Words";
+import WordPage from "./pages/WordPage";
 import RingStop from "./pages/RingStop";
 import Grammar from "./pages/Grammar";
 import Construction from "./pages/Construction";
@@ -100,8 +101,13 @@ const App = () => {
               <LoadGate>
               <Routes>
                 <Route path="/"                element={<Today />} />
-                <Route path="/studeren"        element={<Study />} />
-                <Route path="/studeren/:halte" element={<Study />} />
+                {/* Een eigen sleutel per soort rit: anders neemt de ene de stand van de andere over. */}
+                <Route path="/studeren"        element={<Study key="ring" />} />
+                <Route path="/studeren/:halte" element={<Study key="ring" />} />
+                <Route path="/snelrit"         element={<Study key="snel" kind="snel" />} />
+                <Route path="/struikelwoorden" element={<Study key="struikel" kind="struikel" />} />
+                <Route path="/woord/:woord"    element={<WordPage />} />
+                <Route path="/woord/:woord/oefenen" element={<Study key="woord" kind="woord" />} />
                 <Route path="/halte/:halte"    element={<RingStop />} />
                 <Route path="/les/:topic"      element={<Lesson />} />
                 <Route path="/capolinea"       element={<Terminus />} />

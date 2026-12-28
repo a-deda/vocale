@@ -1,4 +1,4 @@
-import { fuzzyMatch } from '@/lib/srs';
+import { fuzzyMatch, fuzzyMatchWithAlternatives } from '@/lib/srs';
 import { stripAnnotations } from '@/lib/translation-utils';
 
 /**
@@ -80,6 +80,46 @@ export function judgeGap(
 
   if (synonyms.some(s => fuzzyMatch(withoutArticle(input), withoutArticle(stripAnnotations(s))) === 'correct')) return { result: 'synonym' };
   return { result: 'wrong' };
+}
+
+/** Een woord kan op meer manieren goed zijn: "ci vogliono; ci vuole", "il dito / le dita". */
+const forms = (original: string): string[] =>
+  stripAnnotations(original).split(/\s*;\s*|\s+\/\s+/).map(f => f.trim()).filter(Boolean);
+
+/** Het goede woord, maar met een ander of zonder lidwoord. */
+const sameNoun = (input: string, original: string): boolean => {
+  const noun = bare(withoutArticle(input));
+  return noun !== '' && forms(original).some(f => ARTICLE.test(lower(f)) && bare(withoutArticle(f)) === noun);
+};
+
+/** Een los woord, zonder zin eromheen. Alleen het lidwoord mis is bijna goed: het woord zelf wist je. */
+export function judgeLoose(input: string, original: string, synonyms: string[] = []): GapResult {
+  const result = fuzzyMatchWithAlternatives(input, original, [...forms(original), ...synonyms]);
+  if (result !== 'correct' && sameNoun(input, original)) return { result: 'almost', note: 'article' };
+  return { result };
+}
+
+/**
+ * Staat het hele woord er al, terwijl je nog typt? Dan rijdt de snelrit door
+ * zonder knop. `article` is het goede woord met een ander lidwoord: dat blijft
+ * staan, en verbeteren maakt het bijna goed. Anders kon je lidwoorden raden tot
+ * het klopte. Is het ook het begin van een langer goed antwoord, dan wachten we
+ * op de knop: de rest van dat antwoord belandde anders in het volgende veld.
+ */
+export function typedOut(input: string, original: string, synonyms: string[] = []): 'whole' | 'article' | null {
+  const given = bare(input);
+  if (!given) return null;
+  const accepted = [original, ...synonyms].flatMap(forms).map(bare);
+  if (accepted.includes(given)) return accepted.some(f => f !== given && f.startsWith(given)) ? null : 'whole';
+  return ARTICLE.test(lower(input)) && sameNoun(input, original) ? 'article' : null;
+}
+
+/** Staat dit woord, zoals het in je lijst staat, ergens in deze zin? */
+export function mentions(sentence: string, original: string): boolean {
+  const flat = (s: string) => ` ${lower(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, ' ').trim()} `;
+  const text = flat(sentence);
+  // Heel korte woorden (di, che) staan in elke zin en zeggen dan niets.
+  return forms(original).map(f => flat(withoutArticle(f))).some(f => f.length >= 5 && text.includes(f));
 }
 
 /** Staat het lidwoord op de open plek zelf? Dan hoort dat erbij gezegd. */

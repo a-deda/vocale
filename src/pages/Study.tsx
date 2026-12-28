@@ -8,63 +8,101 @@ import {
 } from '@/lib/fsrs';
 import { detectInputMedium } from '@/lib/input-medium';
 import type { FsrsMode } from '@/lib/fsrs';
-import { fuzzyMatch, fuzzyMatchWithAlternatives, generateMCOptions } from '@/lib/srs';
+import { fuzzyMatch, generateMCOptions } from '@/lib/srs';
 import { findSynonymOriginals } from '@/lib/synonyms';
 import { formatTranslationsClean, splitTranslations, stripAnnotations } from '@/lib/translation-utils';
-import { judgeGap, lemmaKey } from '@/lib/ring/judge';
+import { judgeGap, judgeLoose, lemmaKey, typedOut } from '@/lib/ring/judge';
 import type { GapNote } from '@/lib/ring/judge';
-import { composeRide } from '@/lib/ring/ride';
+import { planRide } from '@/lib/ring/legs';
+import type { Leg, RideKind } from '@/lib/ring/legs';
+import { sameSentence } from '@/lib/ring/ride';
 import type { Card } from '@/lib/ring/ride';
 import { markSeen, readSeen } from '@/lib/ring/seen';
 import { surfaceOf } from '@/lib/ring/sentence';
 import { ringStop } from '@/lib/ring/stops';
 import type { Exercise } from '@/lib/grammar/types';
+import { useBack } from '@/lib/use-back';
 import { Word } from '@/types/word';
 import { BackHeader, Button, Notice, Screen, SessionScreen } from '@/components/vocale/Primitives';
 import { PAROLE } from '@/components/tram/lines';
 import ProductionCard from '@/components/study/ProductionCard';
 import ListeningCard from '@/components/study/ListeningCard';
 import IntroCard from '@/components/study/IntroCard';
+import QuickCard from '@/components/study/QuickCard';
+import type { Passed } from '@/components/study/QuickCard';
 import SentenceCard from '@/components/study/SentenceCard';
 import ExerciseView from '@/components/grammar/ExerciseView';
 import CorrectionEditor from '@/components/study/CorrectionEditor';
 import FeedbackCard from '@/components/study/FeedbackCard';
 import SessionEnd from '@/components/study/SessionEnd';
 import type { SessionTally } from '@/components/study/SessionEnd';
+import Station from '@/components/study/Station';
+import { LEG_TEXT } from '@/components/study/leg-text';
 import WordScreen, { DutchPrompt, ItalianPrompt } from '@/components/study/WordScreen';
 import type { SessionFrame } from '@/components/study/WordScreen';
 
 type MatchResult = 'correct' | 'almost' | 'wrong';
 type QueuedWord  = Card & { word: Word };
 
-/** Horen deze twee kaarten bij dezelfde zin op het bord? */
-const sameSentence = (a?: Card, b?: Card): boolean =>
-  !!a?.stage && a.mode === 'typed_nl_it' && a.stage.sentence.id === b?.stage?.sentence.id && b.mode === 'typed_nl_it';
-
 /** Minimaal aantal kaarten tussen een kennismaking en de getypte herhaling. */
 const MIN_SPACING = 3;
+/** In de snelrit is dat zo voorbij; daar moet er meer tussen. */
+const QUICK_SPACING = 8;
+/** Zoveel gemiste woorden uit eerdere stukken rijden mee in de snelrit. */
+const SECOND_CHANCES = 6;
 /**
  * Een goed antwoord: veld en briefje komen tegelijk op. De flits is kort, zodat
  * het veld alweer wit is tegen de tijd dat het briefje op volle sterkte staat.
  */
 const FLASH_MS = 200;
 const HOLD_MS  = 1000;
+/** Wie zo snel typt, was nog met het vorige woord bezig. */
+const TOO_FAST_MS = 250;
 /** Stop je eerder, dan telt de les vanaf zoveel woorden nog steeds voor je reeks. */
 const COUNTS_AS_LESSON = 8;
 
+/** Wat een stuk van de rit opleverde. `seen` zijn alleen woorden die deze rit nog niet langs waren. */
+interface LegScore {
+  seen: Set<string>;
+  missed: Set<string>;
+  anchored: Map<string, string>;
+  almost: number;
+}
+
+interface LegResult extends Omit<SessionTally, 'minutes'> { seconds: number }
+
+const emptyScore = (): LegScore => ({ seen: new Set(), missed: new Set(), anchored: new Map(), almost: 0 });
+
+const total = (results: LegResult[]): SessionTally => ({
+  words:    results.reduce((n, r) => n + r.words, 0),
+  firstTry: results.reduce((n, r) => n + r.firstTry, 0),
+  almost:   results.reduce((n, r) => n + r.almost, 0),
+  missed:   results.flatMap(r => r.missed),
+  anchored: results.flatMap(r => r.anchored),
+  minutes:  Math.max(1, Math.round(results.reduce((n, r) => n + r.seconds, 0) / 60)),
+});
+
+const EMPTY: Record<RideKind, [title: string, about: string]> = {
+  ring:     ['Hier stapt niemand in', 'Bij deze halte horen geen woorden. Kies een andere, of voeg er een paar toe.'],
+  snel:     ['Nog niets voor een snelrit', 'De snelrit neemt woorden mee die je al eens geoefend hebt. Doe eerst een halte.'],
+  struikel: ['Geen struikelwoorden', 'Er is nu geen woord dat op drie dagen of meer misging.'],
+  woord:    ['Dit woord is er niet', 'Misschien is het weggehaald. In je woorden vind je de rest.'],
+};
+
 /**
- * Een rit naar één halte. Je eigen woorden staan open in zinnen; een woord dat je
- * miste komt verderop nog een keer los terug. Aan het eind zet je een zin van net
- * weer op volgorde.
+ * Een rit, in stukken van een minuut of drie. Na elk stuk is er een tussenhalte:
+ * uitstappen mag, doorrijden ook. Een woord dat je miste komt in hetzelfde stuk
+ * nog een keer los terug, en later in de snelrit nog eens.
  */
-export default function Study() {
+export default function Study({ kind = 'ring' }: { kind?: RideKind }) {
   const navigate = useNavigate();
-  const { halte } = useParams();
+  const { halte, woord } = useParams();
+  const back = useBack(kind === 'woord' ? `/woord/${woord}` : '/');
   const {
     words, fsrsStates, loading, userId,
     upsertFsrsState, addReviewLog, addSession, updateWord,
   } = useStore();
-  const { today, lap, stops, boarding, sentences, sentenceState, retire, route, ai } = useGrammar();
+  const { today, lap, stops, boarding, sentences, sentenceState, retire, route, ai, stumbles, stumblesReady } = useGrammar();
 
   // ─── Wachtrij ───────────────────────────────────────────────────────────
   const [queue, setQueue]               = useState<QueuedWord[]>([]);
@@ -78,28 +116,58 @@ export default function Study() {
   const [shunting, setShunting] = useState<Exercise[]>([]);
   const [wagon, setWagon]       = useState(0);
 
+  /** De hele rit, stuk voor stuk, en in welk stuk je zit. */
+  const [legs, setLegs]         = useState<Leg[]>([]);
+  const [leg, setLeg]           = useState(0);
+  const legIndexRef             = useRef(0);
+  /** Je staat bij een tussenhalte; dit leverde het stuk op. */
+  const [station, setStation]   = useState<SessionTally | null>(null);
+  const resultsRef              = useRef<LegResult[]>([]);
+
+  /** Zet een stuk klaar. In een snelrit rijden ook de woorden mee die je eerder in deze rit miste. */
+  const loadLeg = useCallback((plan: Leg[], index: number) => {
+    const wordMap = new Map(words.map(w => [w.id, w]));
+    const cards = [...plan[index].cards];
+    if (plan[index].form === 'snel') {
+      const again = [...new Set(resultsRef.current.flatMap(r => r.missed))].slice(-SECOND_CHANCES);
+      again.forEach((cardId, i) => {
+        const at = Math.min(cards.length, 3 + i * 4);
+        cards.splice(at, 0, { cardId, mode: 'typed_nl_it', dueDate: null, quick: true });
+      });
+    }
+    setQueue(cards.flatMap(card => {
+      const word = wordMap.get(card.cardId);
+      return word ? [{ ...card, word }] : [];
+    }));
+    setShunting(plan[index].shunting);
+    setWagon(0);
+    setCurrentIndex(0);
+    setLeg(index);
+    legIndexRef.current = index;
+  }, [words]);
+
   useEffect(() => {
     // Wachten tot de store klaar is. Arriveren de woorden vóór hun FSRS-states,
     // dan lijkt de hele woordenschat gloednieuw — en overschrijft elke beurt in
     // deze sessie de echte geschiedenis met een verse state.
     if (loading || initialized || words.length === 0 || sentenceState === 'loading') return;
+    if (kind !== 'woord' && !stumblesReady) return;
 
-    const stop = !onwardRef.current && stops.some(s => s.key === halte) ? halte! : lap?.next ?? null;
-    const wordMap = new Map(words.map(w => [w.id, w]));
-    const ride = composeRide({
-      picked: boarding(stop), sentences, known: new Set(wordMap.keys()), seen: readSeen(userId), today,
+    const stop = kind !== 'ring' ? null
+      : !onwardRef.current && stops.some(s => s.key === halte) ? halte! : lap?.next ?? null;
+    const plan = planRide({
+      kind, words, states: fsrsStates, today, stumbles, wordId: woord,
+      picked: kind === 'ring' ? boarding(stop) : [],
+      sentences, seen: readSeen(userId),
       topic: route.stops.find(s => s.id === 'grammatica')?.construction,
     });
 
-    setQueue(ride.cards.flatMap(card => {
-      const word = wordMap.get(card.cardId);
-      return word ? [{ ...card, word }] : [];
-    }));
-    setShunting(ride.shunting);
-    setWagon(0);
+    setLegs(plan);
+    if (plan.length > 0) loadLeg(plan, 0);
     setStopKey(stop);
     setInitialized(true);
-  }, [loading, words, initialized, today, sentenceState, sentences, stops, halte, lap, boarding, userId, route]);
+  }, [loading, words, fsrsStates, initialized, today, sentenceState, sentences, stops, halte, woord, kind,
+      lap, boarding, userId, route, stumbles, stumblesReady, loadLeg]);
 
   // ─── UI-state ───────────────────────────────────────────────────────────
   const [typedAnswer, setTypedAnswer] = useState('');
@@ -112,6 +180,8 @@ export default function Study() {
   const [hinted, setHinted]           = useState(false);
   /** Een ander woord met dezelfde betekenis: niet fout, wel nog een keer. */
   const [synonym, setSynonym]         = useState<string | null>(null);
+  /** Snelrit: het woord dat net goed ging. */
+  const [passed, setPassed]           = useState<Passed | null>(null);
 
   /** Gepauzeerd feedbackscherm: de beoordeling wordt pas bij 'Verder' weggeschreven. */
   const [pending, setPending] = useState<{
@@ -135,23 +205,31 @@ export default function Study() {
    * Null zolang er niets is ingetypt.
    */
   const firstKeystrokeRef = useRef<number | null>(null);
-  const sessionStartRef  = useRef(Date.now());
+  const legStartRef      = useRef(Date.now());
   const currentIndexRef  = useRef(currentIndex);
   const queueRef         = useRef(queue);
   const pendingPoolRef   = useRef(pendingPool);
   const retriedCardsRef  = useRef(new Set<string>());
-  /** Per uniek woord het laatste resultaat, zodat de sessietellers op elkaar kloppen. */
-  const wordResultsRef   = useRef(new Map<string, boolean>());
-  const sessionSavedRef  = useRef(false);
+  /** Alles wat deze rit al langskwam: een tweede beurt komt uit het werkgeheugen. */
+  const rideSeenRef      = useRef(new Set<string>());
+  const scoreRef         = useRef(emptyScore());
+  const savedRef         = useRef(false);
+  const endedRef         = useRef(false);
   /** Alle woorden zijn langs geweest; het rangeren erna is toegift. */
   const wordsDoneRef     = useRef(false);
   const stopKeyRef       = useRef(stopKey);
   stopKeyRef.current     = stopKey;
 
-  /** Wat deze sessie opleverde; de eindkaart leest hieruit. */
-  const tallyRef = useRef<{ anchored: Map<string, string>; almost: number; missed: Set<string> }>({
-    anchored: new Map(), almost: 0, missed: new Set(),
-  });
+  /** Snelrit: hoeveel er achter elkaar meteen goed gingen, en of er een ander lidwoord stond. */
+  const runRef           = useRef(0);
+  const slipRef          = useRef(false);
+  /**
+   * Het vorige antwoord. Toetsenborden die een woord nog aan het samenstellen
+   * zijn (Gboard) plakken het soms voor de eerste letters van het volgende.
+   */
+  const echoRef          = useRef<string | null>(null);
+
+  /** De rit is klaar; de eindkaart leest hieruit. */
   const [tally, setTally] = useState<SessionTally | null>(null);
 
   useEffect(() => { currentIndexRef.current = currentIndex; }, [currentIndex]);
@@ -185,7 +263,7 @@ export default function Study() {
     if (!currentItem) return;
     cardStartTimeRef.current  = Date.now();
     firstKeystrokeRef.current = null;
-  }, [currentItem?.cardId, mode]);
+  }, [currentIndex, leg, currentItem?.cardId, mode]);
 
   /**
    * Elke wijziging van het invoerveld loopt hierlangs, zodat de eerste aanslag
@@ -232,7 +310,7 @@ export default function Study() {
 
     // Een woord dat nu pas de verankerdrempel passeert, telt als vast geworden.
     if ((existing.stability ?? 0) < ANCHOR_DAYS && (newState.stability ?? 0) >= ANCHOR_DAYS) {
-      tallyRef.current.anchored.set(item.cardId, stripAnnotations(item.word.original));
+      scoreRef.current.anchored.set(item.cardId, stripAnnotations(item.word.original));
     }
 
     await upsertFsrsState(item.cardId, usedMode, newState);
@@ -261,45 +339,47 @@ export default function Study() {
   const addSessionRef = useRef(addSession);
   addSessionRef.current = addSession;
 
-  const saveSession = useCallback((finished: boolean): SessionTally | null => {
-    if (sessionSavedRef.current) return null;
-
-    const results = wordResultsRef.current;
-    if (results.size === 0) return null;
-
-    sessionSavedRef.current = true;
-    const correct = [...results.values()].filter(Boolean).length;
-    const seconds = Math.round((Date.now() - sessionStartRef.current) / 1000);
-
-    void addSessionRef.current({
-      date:         new Date().toISOString(),
-      wordsStudied: results.size,
-      correct,
-      incorrect:    results.size - correct,
-      duration:     seconds,
-      kind:         'words',
-      construction: stopKeyRef.current,
-      completed:    finished || wordsDoneRef.current || results.size >= COUNTS_AS_LESSON,
-    });
-
-    const { anchored, almost, missed } = tallyRef.current;
+  const resultOf = useCallback((): LegResult => {
+    const { seen, missed, anchored, almost } = scoreRef.current;
     return {
-      words: results.size, firstTry: results.size - missed.size, almost, missed: [...missed],
+      words: seen.size, firstTry: seen.size - missed.size, almost, missed: [...missed],
       // Een woord dat eerder terugkomt, is niet in dezelfde adem vast geworden.
       anchored: [...anchored].flatMap(([id, name]) => (missed.has(id) ? [] : [name])),
-      minutes: Math.max(1, Math.round(seconds / 60)),
+      seconds: Math.round((Date.now() - legStartRef.current) / 1000),
     };
   }, []);
 
+  /**
+   * Elk stuk is een eigen sessie: wie bij een tussenhalte uitstapt of de app
+   * sluit, is niets kwijt. Alleen het eerste stuk noemt de halte, anders zou een
+   * snelrit de ring een halte verder zetten.
+   */
+  const saveLeg = useCallback((finished: boolean) => {
+    if (savedRef.current || scoreRef.current.seen.size === 0) return;
+    savedRef.current = true;
+    const { words: studied, firstTry, seconds } = resultOf();
+    void addSessionRef.current({
+      date:         new Date().toISOString(),
+      wordsStudied: studied,
+      correct:      firstTry,
+      incorrect:    studied - firstTry,
+      duration:     seconds,
+      kind:         'words',
+      construction: legIndexRef.current === 0 ? stopKeyRef.current : null,
+      // Eén woord nakijken is geen les.
+      completed:    kind !== 'woord' && (finished || wordsDoneRef.current || studied >= COUNTS_AS_LESSON),
+    });
+  }, [resultOf, kind]);
+
   // Stopt de gebruiker halverwege, dan telt die sessie nog steeds mee.
   useEffect(() => {
-    const flush = () => { saveSession(false); };
+    const flush = () => { saveLeg(false); };
     window.addEventListener('pagehide', flush);
     return () => {
       window.removeEventListener('pagehide', flush);
       flush();
     };
-  }, [saveSession]);
+  }, [saveLeg]);
 
   const moveToNext = useCallback(() => {
     setTypedAnswer('');
@@ -311,13 +391,14 @@ export default function Study() {
     setIntervalNote(null);
     setHinted(false);
     setSynonym(null);
+    slipRef.current = false;
 
     const idx  = currentIndexRef.current;
     let   q    = queueRef.current;
     const pool = pendingPoolRef.current;
 
     const atEnd     = idx >= q.length - 1;
-    const readyItem = pool.find(p => atEnd || idx - p.addedAtIndex >= MIN_SPACING);
+    const readyItem = pool.find(p => atEnd || idx - p.addedAtIndex >= (p.item.quick ? QUICK_SPACING : MIN_SPACING));
     if (readyItem) {
       const remaining = q.length - 1 - idx;
       let at          = idx + 1 + (remaining > 1 ? Math.floor(Math.random() * Math.min(3, remaining)) : 0);
@@ -342,13 +423,36 @@ export default function Study() {
     setCurrentIndex(q.length);
   }, []);
 
-  // De rit is klaar als de woorden én de wagons op zijn.
+  // Een stuk is klaar als de woorden én de wagons op zijn.
   const wordsLeft = currentIndex < queue.length;
   useEffect(() => {
-    if (!initialized || queue.length === 0 || wordsLeft || wagon < shunting.length) return;
-    const totals = saveSession(true);
-    if (totals) setTally(totals);
-  }, [initialized, queue.length, wordsLeft, wagon, shunting.length, saveSession]);
+    if (!initialized || queue.length === 0 || wordsLeft || wagon < shunting.length || endedRef.current) return;
+    endedRef.current = true;
+    saveLeg(true);
+    const result = resultOf();
+    resultsRef.current = [...resultsRef.current, result];
+    if (leg < legs.length - 1) setStation(total([result]));
+    else setTally(total(resultsRef.current));
+  }, [initialized, queue.length, wordsLeft, wagon, shunting.length, leg, legs.length, saveLeg, resultOf]);
+
+  const startScore = useCallback(() => {
+    scoreRef.current = emptyScore();
+    retriedCardsRef.current.clear();
+    savedRef.current = false;
+    endedRef.current = false;
+    wordsDoneRef.current = false;
+    legStartRef.current = Date.now();
+    pendingPoolRef.current = [];
+    runRef.current = 0;
+    setPendingPool([]);
+    setPassed(null);
+    setStation(null);
+  }, []);
+
+  const rideOn = useCallback(() => {
+    startScore();
+    loadLeg(legs, leg + 1);
+  }, [startScore, loadLeg, legs, leg]);
 
   const queueFollowUp = useCallback((item: QueuedWord) => {
     const entry = { item, addedAtIndex: currentIndexRef.current };
@@ -368,7 +472,7 @@ export default function Study() {
       const synonyms = findSynonymOriginals(word, words);
       return stage
         ? judgeGap(input, surfaceOf(stage.sentence, word.id), word.original, synonyms, bank)
-        : { result: fuzzyMatchWithAlternatives(input, word.original, synonyms) };
+        : judgeLoose(input, word.original, synonyms);
     }
     return { result: fuzzyMatch(input, usedMode === 'listen_type' ? word.original : word.translation) };
   }, [words, bank]);
@@ -376,13 +480,13 @@ export default function Study() {
   /**
    * Wanneer telt de klok niet mee?
    *
-   * `repeat` — het woord kwam in deze sessie al langs, dus het antwoord komt uit
+   * `repeat` — het woord kwam in deze rit al langs, dus het antwoord komt uit
    * het werkgeheugen. `firstReview` — dit is de allereerste beurt in deze modus,
    * en dan zet de beoordeling niet een stap maar het startpunt; die ankers
    * liggen zo ver uit elkaar dat één blootstelling er te weinig bewijs voor is.
    */
   const speedContext = useCallback((cardId: string, usedMode: FsrsMode) => ({
-    repeat:      wordResultsRef.current.has(cardId),
+    repeat:      rideSeenRef.current.has(cardId),
     firstReview: startingState(fsrsStates[cardId] ?? {}, usedMode).stability === null,
   }), [fsrsStates]);
 
@@ -403,11 +507,14 @@ export default function Study() {
       speedContext(item.cardId, usedMode),
     );
 
-    if (result === 'almost') tallyRef.current.almost++;
-    if (result !== 'correct') tallyRef.current.missed.add(item.cardId);
+    // Elk woord telt één keer mee, in het stuk waarin het voor het eerst langskwam.
+    const score = scoreRef.current;
+    if (!rideSeenRef.current.has(item.cardId)) score.seen.add(item.cardId);
+    rideSeenRef.current.add(item.cardId);
+    if (result === 'almost') score.almost++;
+    if (result !== 'correct' && score.seen.has(item.cardId)) score.missed.add(item.cardId);
 
     void persistReview(item, grade, usedMode, responseMs, thinkMs);
-    wordResultsRef.current.set(item.cardId, result === 'correct');
     if (item.stage) markSeen(userId, item.stage.sentence.id, today);
   }, [persistReview, speedContext, userId, today]);
 
@@ -424,7 +531,10 @@ export default function Study() {
     // Bij fout: één herkansing later in deze sessie, en dan zonder zin eromheen.
     // De zin ken je inmiddels; het gaat erom dat het woord er ook los uit komt.
     const retryKey = item.cardId + usedMode;
-    if (result === 'wrong' && !retriedCardsRef.current.has(retryKey)) {
+    const again = result === 'wrong' || (item.quick && result === 'almost');
+    // Struikelwoorden komen toch al twee keer langs.
+    const planned = queueRef.current.slice(currentIndexRef.current + 1).some(c => c.cardId === item.cardId);
+    if (again && !planned && !retriedCardsRef.current.has(retryKey)) {
       retriedCardsRef.current.add(retryKey);
       queueFollowUp(usedMode === 'typed_nl_it' ? { ...item, stage: undefined } : item);
     }
@@ -488,6 +598,61 @@ export default function Study() {
     pause(currentItem, usedMode, 'typed', typedAnswer, result, responseMs, thinkMs, note);
   }, [currentItem, typedAnswer, effectiveMode, evaluateTyped, record, advance, pause,
       fsrsStates, today, thinkMsNow, speedContext, hinted, intervalNote, flash]);
+
+  // ─── Snelrit ────────────────────────────────────────────────────────────
+  // Geen knop en geen pauze. Het nakijken gebeurt bij elke toets.
+
+  const passQuick = useCallback((item: QueuedWord, input: string) => {
+    const result: MatchResult = slipRef.current ? 'almost' : 'correct';
+    const thinkMs = thinkMsNow();
+    runRef.current = result === 'correct' ? runRef.current + 1 : 0;
+    setPassed({ original: item.word.original, slipped: slipRef.current, run: runRef.current });
+    echoRef.current = input;
+    record(item, 'typed_nl_it', 'typed', result, Date.now() - cardStartTimeRef.current,
+           thinkMs !== null && thinkMs < TOO_FAST_MS ? null : thinkMs);
+    advance(item, 'typed_nl_it', result);
+  }, [record, advance, thinkMsNow]);
+
+  const handleQuickType = useCallback((raw: string) => {
+    if (!currentItem) return;
+    const echo = echoRef.current;
+    // Begint het nieuwe woord echt zo (il settore, il settore sanitario), dan is het geen echo.
+    const leaked = echo !== null && raw.startsWith(echo) && !currentItem.word.original.toLowerCase().startsWith(echo.trim().toLowerCase());
+    const value = leaked ? raw.slice(echo.length) : raw;
+    if (!leaked && raw) echoRef.current = null;
+    if (!value.trim()) { setTypedAnswer(''); return; }
+
+    if (pending) {
+      // Overtypen: staat het er goed, dan rijdt de tram weer.
+      if (typedOut(value, pending.item.word.original) === 'whole') {
+        echoRef.current = value;
+        commit(pending.item, pending.usedMode, pending.kind, pending.result, pending.responseMs, pending.thinkMs);
+      } else setTypedAnswer(value);
+      return;
+    }
+
+    handleTypeAnswer(value);
+    const typed = typedOut(value, currentItem.word.original, findSynonymOriginals(currentItem.word, words));
+    if (typed === 'article') slipRef.current = true;
+    if (typed === 'whole') passQuick(currentItem, value);
+  }, [currentItem, pending, commit, handleTypeAnswer, passQuick, words]);
+
+  const revealQuick = useCallback((input: string, result: MatchResult, note?: GapNote) => {
+    if (!currentItem) return;
+    runRef.current = 0;
+    setPassed(null);
+    pause(currentItem, 'typed_nl_it', 'typed', input, result,
+          input ? Date.now() - cardStartTimeRef.current : null, input ? thinkMsNow() : null, note);
+    setTypedAnswer('');
+  }, [currentItem, pause, thinkMsNow]);
+
+  const handleQuickSubmit = useCallback(() => {
+    if (!currentItem || !typedAnswer.trim()) return;
+    const input = typedAnswer.trim();
+    const { result, note } = evaluateTyped(input, currentItem, 'typed_nl_it');
+    if (result === 'correct') passQuick(currentItem, typedAnswer);
+    else revealQuick(input, result === 'synonym' ? 'almost' : result, note);
+  }, [currentItem, typedAnswer, evaluateTyped, passQuick, revealQuick]);
 
   const handleSkip = useCallback(() => {
     if (!currentItem) return;
@@ -553,6 +718,12 @@ export default function Study() {
       item.stage?.sentence.id === sentenceId ? { ...item, stage: undefined } : item,
     ));
     setShunting(prev => prev.filter(e => e.id !== `w_${sentenceId}`));
+    // Ook uit de stukken die nog komen.
+    setLegs(prev => prev.map(l => ({
+      ...l,
+      cards: l.cards.map(c => (c.stage?.sentence.id === sentenceId ? { ...c, stage: undefined } : c)),
+      shunting: l.shunting.filter(e => e.id !== `w_${sentenceId}`),
+    })));
     setTypedAnswer('');
     setPending(null);
     setCorrected(false);
@@ -565,28 +736,24 @@ export default function Study() {
   // ─── Render ─────────────────────────────────────────────────────────────
 
   const startAnotherRound = useCallback(() => {
-    wordResultsRef.current.clear();
-    retriedCardsRef.current.clear();
-    tallyRef.current = { anchored: new Map(), almost: 0, missed: new Set() };
-    sessionSavedRef.current = false;
-    sessionStartRef.current = Date.now();
-    wordsDoneRef.current = false;
+    if (kind !== 'ring') { navigate('/studeren', { replace: true }); return; }
+    startScore();
+    rideSeenRef.current.clear();
+    resultsRef.current = [];
     onwardRef.current = true;
-    pendingPoolRef.current = [];
     setTally(null);
-    setPendingPool([]);
     setQueue([]);
     setCurrentIndex(0);
     setInitialized(false);
     if (halte) navigate('/studeren', { replace: true });
-  }, [halte, navigate]);
+  }, [kind, halte, navigate, startScore]);
 
-  const close = () => navigate('/');
+  const close = () => { if (kind === 'ring') navigate('/'); else back(); };
 
   if (!loading && words.length === 0) {
     return (
       <Screen>
-        <BackHeader onBack={close} title="Parole" label="Vandaag" />
+        <BackHeader onBack={close} title="Parole" label="Terug" />
         <Notice title="Nog geen woorden" action={<Button onClick={() => navigate('/toevoegen')}>Woorden toevoegen</Button>}>
           Voeg een paar woorden toe, dan staat hier je eerste les klaar.
         </Notice>
@@ -595,18 +762,26 @@ export default function Study() {
   }
 
   if (initialized && queue.length === 0) {
+    const [title, about] = EMPTY[kind];
     return (
       <Screen>
-        <BackHeader onBack={close} title="Parole" label="Vandaag" />
-        <Notice title="Hier stapt niemand in" action={<Button onClick={() => navigate('/woorden')}>Naar je woorden</Button>}>
-          Bij deze halte horen geen woorden. Kies een andere, of voeg er een paar toe.
-        </Notice>
+        <BackHeader onBack={close} title="Parole" label="Terug" />
+        <Notice title={title} action={<Button onClick={() => navigate('/woorden')}>Naar je woorden</Button>}>{about}</Notice>
       </Screen>
     );
   }
 
   if (tally) {
-    return <SessionEnd tally={tally} stopKey={stopKey} onNextStop={startAnotherRound} />;
+    return <SessionEnd tally={tally} kind={kind} stopKey={stopKey} wordId={woord} onNextStop={startAnotherRound} />;
+  }
+
+  if (station) {
+    return (
+      <Station
+        key={leg} legs={legs} leg={leg} tally={station} ride={total(resultsRef.current)}
+        onRideOn={rideOn} onGetOff={() => setTally(total(resultsRef.current))}
+      />
+    );
   }
 
   if (initialized && !wordsLeft && wagon < shunting.length) {
@@ -629,9 +804,12 @@ export default function Study() {
   }
 
   const displayWord = { ...currentItem.word, translation: activeMeaning };
+  const form = legs[leg].form;
+  const atStop = form === 'zinnen' || form === 'rangeren';
   const frame: SessionFrame = {
     position: currentIndex + 1, total: queue.length + shunting.length, onClose: close,
-    stop: ringStop(stopKey)?.name,
+    stop: atStop ? ringStop(stopKey)?.name : LEG_TEXT[form].name,
+    stopLang: atStop ? 'it' : undefined,
   };
 
   if (editOpen) {
@@ -644,16 +822,37 @@ export default function Study() {
       >
         <CorrectionEditor
           word={currentItem.word}
-          input={typedAnswer}
+          input={pending?.input ?? typedAnswer}
           typedDutch={mode === 'typed_it_nl'}
-          showUseMyAnswer={typedAnswer.trim().length > 0}
+          showUseMyAnswer={(pending?.input ?? typedAnswer).trim().length > 0}
           onCancel={() => setEditOpen(false)}
           onSave={(original, translation) => {
-            applyCorrection(currentItem.cardId, original, translation);
+            // In de snelrit ligt het antwoord dan al open: meteen opnieuw nakijken.
+            if (pending) handleSaveCorrection(original, translation);
+            else applyCorrection(currentItem.cardId, original, translation);
             setEditOpen(false);
           }}
         />
       </WordScreen>
+    );
+  }
+
+  if (currentItem.quick) {
+    return (
+      <QuickCard
+        frame={frame}
+        card={currentIndex}
+        word={pending?.item.word ?? currentItem.word}
+        value={typedAnswer}
+        onType={handleQuickType}
+        onSubmit={handleQuickSubmit}
+        onSkip={() => revealQuick('', 'wrong')}
+        passed={passed}
+        revealed={pending}
+        onContinue={handleContinue}
+        onMarkCorrect={handleMarkCorrect}
+        onEdit={() => setEditOpen(true)}
+      />
     );
   }
 

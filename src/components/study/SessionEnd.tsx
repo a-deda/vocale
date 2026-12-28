@@ -4,6 +4,7 @@ import { stopCount } from '@/components/ring/lap-text';
 import RingFrame from '@/components/ring/RingFrame';
 import { PAROLE } from '@/components/tram/lines';
 import { ItalianText } from '@/components/vocale/Primitives';
+import type { RideKind } from '@/lib/ring/legs';
 import { ringStop } from '@/lib/ring/stops';
 import { formatTranslationsClean, stripAnnotations } from '@/lib/translation-utils';
 import { useStore } from '@/components/StoreProvider';
@@ -20,11 +21,15 @@ export interface SessionTally {
 }
 
 const MISSED_SHOWN = 8;
+const ANCHORED_SHOWN = 12;
 
 /** Einde van een rit: de stempel, wat het opleverde, en waar de tram nu staat. */
-export default function SessionEnd({ tally, stopKey, onNextStop }: {
+export default function SessionEnd({ tally, kind, stopKey, wordId, onNextStop }: {
   tally:      SessionTally;
+  kind:       RideKind;
   stopKey:    string | null;
+  /** Bij het oefenen van één woord. */
+  wordId?:    string;
   onNextStop: () => void;
 }) {
   const { words } = useStore();
@@ -32,12 +37,19 @@ export default function SessionEnd({ tally, stopKey, onNextStop }: {
   const stop = ringStop(stopKey);
   const next = lap && ringStop(lap.next);
   const share = tally.words > 0 ? Math.round((tally.firstTry / tally.words) * 100) : 0;
+  const word = kind === 'woord' ? words.find(w => w.id === wordId) : undefined;
+  const title = {
+    ring: lap?.closed ? `Ronde ${lap.number} is rond` : stop ? `Halte ${stop.name} gehaald` : 'Halte gehaald',
+    snel: 'Snelrit gereden',
+    struikel: 'Struikelwoorden geoefend',
+    woord: word ? `Geoefend: ${stripAnnotations(word.original)}` : 'Geoefend',
+  }[kind];
   const missed = tally.missed.flatMap(id => words.find(w => w.id === id) ?? []);
 
   return (
     <LessonReport
       line={PAROLE}
-      title={lap?.closed ? `Ronde ${lap.number} is rond` : stop ? `Halte ${stop.name} gehaald` : 'Halte gehaald'}
+      title={title}
       sub={`${tally.words} ${tally.words === 1 ? 'woord' : 'woorden'} in ${tally.minutes} ${tally.minutes === 1 ? 'minuut' : 'minuten'}`}
       facts={[
         { label: 'In één keer goed', value: `${tally.firstTry} van ${tally.words} (${share}%)` },
@@ -66,10 +78,13 @@ export default function SessionEnd({ tally, stopKey, onNextStop }: {
       {tally.anchored.length > 0 && (
         <section className="mt-8">
           <h2 className="sign text-lg">Vast geworden</h2>
-          <ItalianText className="mt-1 block text-lg">{tally.anchored.join(', ')}</ItalianText>
+          <p className="mt-1 text-lg">
+            <ItalianText>{tally.anchored.slice(0, ANCHORED_SHOWN).join(', ')}</ItalianText>
+            {tally.anchored.length > ANCHORED_SHOWN && <span className="text-ink-weak"> en nog {tally.anchored.length - ANCHORED_SHOWN}</span>}
+          </p>
         </section>
       )}
-      {lap && next && (
+      {kind === 'ring' && lap && next && (
         <section className="mt-8 rounded-sign bg-sheet p-2" aria-label="De ring">
           <RingFrame stops={stops.map(s => s.key)} lap={lap} className="min-h-[240px]">
             <div className="text-center">

@@ -112,7 +112,7 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Migratie `20261224000000_add_grammar.sql` draaien in Supabase
 - [x] Vier oudere kolommen toevoegen die in de database nog ontbraken: `client_id`, `effective_grade`, `input_medium`, `think_ms`
 - [x] Nagaan of Aiuto in hetzelfde project draait (README, stap 7): nee, het heeft een eigen project
-- [ ] Aiuto naar het project van Vocale verhuizen, met een andere naam voor zijn tabel `review_logs`
+- [x] Aiuto naar het project van Vocale verhuizen, met een andere naam voor zijn tabel `review_logs`
 - [ ] AI-variabelen in Vercel zetten en één keer echt proberen (README, stap 8)
 - [ ] Na drie weken kijken of de weekles vaak genoeg wordt afgemaakt. Zo niet: korter maken, niet strenger
 - [ ] Na een maand kijken welke constructies steeds bovenaan staan en of de oefenbank daar genoeg variatie heeft
@@ -131,3 +131,16 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [ ] Na een ronde kijken of je de zin herkent in plaats van het woord. Zo ja: meer zinnen per woord, of wisselende blokken
 - [ ] Na zes weken kijken of een halte nog genoeg te doen geeft. Zitten de woorden vast, dan zijn nieuwe woorden de brandstof
 - [ ] Na een maand het schema `backup` weghalen, als de verbeterde woordenlijst goed bevalt
+
+---
+
+## 12. Rit met tussenhaltes
+
+- [x] Een rit in stukken van ongeveer drie minuten, in wisselende vorm en volgorde
+- [x] Snelrit: het hele woord typen, en vanzelf door
+- [x] Struikelwoorden: mis op drie verschillende dagen, tot ze een maand blijven hangen
+- [x] Woorden: zoeken bovenaan, haltes eronder, een eigen pagina per woord
+- [x] Een sessie telt als goed wat in één keer goed was, niet wat na de herkansing goed was
+- [ ] Snelrit op een echte telefoon proberen: springt het toetsenbord nergens dicht, blijft er niets van het vorige woord staan
+- [ ] Na een week kijken hoe vaak er na de eerste tussenhalte wordt doorgereden. Zelden: dan is het eerste stuk te lang of het tweede te saai
+- [ ] Na drie weken kijken of woorden uit de snelrit even goed blijven hangen als woorden in een zin. Zo niet: minder in de snelrit

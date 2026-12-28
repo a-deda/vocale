@@ -70,7 +70,7 @@ function StopRow({ stop, first }: { stop: Stop; first: boolean }) {
             <p className={cn('mt-0.5 text-sm', line.soft)}>
               {stop.construction && <>{construction(stop.construction).nl}. </>}
               {stop.reason && <>{stop.reason}. </>}
-              Ongeveer {stop.minutes} {stop.minutes === 1 ? 'minuut' : 'minuten'}.
+              Ongeveer {stop.minutes} {stop.minutes === 1 ? 'minuut' : 'minuten'}{stop.upTo ? `, en doorrijden kan tot ${stop.upTo}.` : '.'}
             </p>
             <Link
               to={stop.to}

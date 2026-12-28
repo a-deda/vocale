@@ -37,6 +37,8 @@ export interface Stop {
   /** Waarom juist dit, als daar een reden voor is. */
   reason: string | null;
   minutes: number;
+  /** Zoveel minuten als je blijft zitten, als dat langer kan. */
+  upTo?: number;
   to: string;
   construction?: ConstructionId;
   /** Bij de ring: de hoeveelste halte van de ronde dit is. */
@@ -78,6 +80,8 @@ export interface RouteInput {
   lap: Lap | null;
   /** Aantal woorden in de eerstvolgende rit. */
   rideCount: number;
+  /** Hoe lang die duurt: tot de eerste tussenhalte, en helemaal. */
+  rideMinutes?: { first: number; all: number };
   ranking: Ranked[];
   /** De keuze die vanochtend is gemaakt, als die er al is. */
   picked: ConstructionId | null;
@@ -112,23 +116,27 @@ export function buildRoute(input: RouteInput): Route {
   const topicInfo = construction(topic);
 
   const { lap, rideCount } = input;
+  const rideMinutes = input.rideMinutes ?? { first: wordMinutes(rideCount), all: 0 };
   const wordsDone = sessionsOn(sessions, today, ['words']).reduce((n, s) => n + s.wordsStudied, 0);
+  // Een snelrit stopt nergens: die telt voor je reeks, maar de halte van vandaag blijft staan.
+  const rode = lap ? lap.today.length > 0 : wordsDone > 0;
   // Een gedane halte houdt vandaag haar naam; de volgende staat pas morgen op de route.
-  const ringKey = wordsDone > 0 ? lap?.today[lap.today.length - 1] : lap?.next;
+  const ringKey = rode ? lap?.today[lap.today.length - 1] : lap?.next;
   const stopInfo = ringStop(ringKey);
 
   const drafts: (Omit<Stop, 'state'> & { done: boolean; empty: boolean })[] = [
     {
       id: 'parole', title: stopInfo?.name ?? 'Parole', construction: undefined,
-      detail: wordsDone > 0
+      detail: rode
         ? `${wordsDone} ${wordsDone === 1 ? 'woord' : 'woorden'} gedaan`
         : rideCount === 0 ? 'Nog geen woorden' : stopInfo?.nl ?? 'Je woorden',
-      reason: wordsDone === 0 && lap?.daysAway != null && lap.daysAway >= LONG_AWAY
+      reason: !rode && lap?.daysAway != null && lap.daysAway >= LONG_AWAY
         ? 'De tram bleef hier op je wachten' : null,
-      minutes: wordMinutes(rideCount),
-      to: wordsDone > 0 && stopInfo ? `/halte/${stopInfo.key}` : '/studeren',
-      lap: lap ? { position: lap.visited.size + (wordsDone > 0 ? 0 : 1), size: lap.size, number: lap.number } : undefined,
-      done: wordsDone > 0, empty: rideCount === 0,
+      minutes: rideMinutes.first,
+      upTo: rideMinutes.all > rideMinutes.first ? rideMinutes.all : undefined,
+      to: rode && stopInfo ? `/halte/${stopInfo.key}` : '/studeren',
+      lap: lap ? { position: lap.visited.size + (rode ? 0 : 1), size: lap.size, number: lap.number } : undefined,
+      done: rode, empty: rideCount === 0,
     },
     {
       id: 'grammatica', title: 'Grammatica', construction: topic,

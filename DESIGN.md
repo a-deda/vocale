@@ -281,6 +281,12 @@ Haltes als cirkels op een dikke lijn (9px). Gevuld is gedaan, open is nog te gaa
 ### Ring
 De woordenlijn als gesloten achthoek in Arancio, met vierentwintig haltes: gevuld is deze ronde gedaan, open komt nog, en de tram staat bij de volgende. In het midden staan de naam van die halte en de knop. Op Vandaag wordt de ring een strook van vierentwintig streepjes, op Grammatica ligt hij om de vijf lijnen heen, op het eindscherm schuift de tram één halte op. Overal dezelfde ring, overal dezelfde stand.
 
+### Station
+De tussenhalte in een rit. Bovenaan op het lijnbord wat het stuk opleverde, met de rit als spoor: een stip per stuk, de tram waar je bent. Eronder de naam van het volgende stuk en hoe lang het duurt. "Rijd door" is de volle knop, "Stap uit" de stille. Geen aftelling en geen aansporing.
+
+### Quick card
+Eén woord, één veld. Er is geen knop om na te kijken als het goed is: het volgende woord staat er meteen, en het vorige blijft klein onder het veld staan met de juiste accenten. Vanaf vijf achter elkaar staat de reeks erbij. Bij een misser ligt het antwoord in Fout-tint open en typ je het over. Het invoerveld blijft al die tijd hetzelfde element, anders klapt op een telefoon het toetsenbord dicht.
+
 ### Sentence board
 Een zin op het lijnbord, met een dikke streep op de open plek die zich vult terwijl je typt. Het Nederlandse woord waar het om gaat, staat als Ink-blokje in de vertaling. Een tweede open plek is gestippeld en komt daarna aan de beurt. Na het nakijken is het weer een gewone zin.
 
