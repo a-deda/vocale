@@ -126,7 +126,8 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Woorden oefenen in zinnen, los terug wat je mist, en een zin rangeren aan het eind
 - [x] Grammatica put uit dezelfde zinnen
 - [x] Eén ring op Vandaag, Woorden, Grammatica en het eindscherm
-- [ ] Migratie `20261228000000_add_sentences.sql` draaien en de zinnen laden
-- [ ] Geplande taak die nieuwe woorden een halte en zinnen geeft
+- [x] Migratie `20261228000000_add_sentences.sql` draaien en de zinnen laden
+- [ ] Geplande taak die nieuwe woorden een halte en zinnen geeft: staat klaar, heeft nog een Supabase-koppeling nodig
 - [ ] Na een ronde kijken of je de zin herkent in plaats van het woord. Zo ja: meer zinnen per woord, of wisselende blokken
 - [ ] Na zes weken kijken of een halte nog genoeg te doen geeft. Zitten de woorden vast, dan zijn nieuwe woorden de brandstof
+- [ ] Na een maand het schema `backup` weghalen, als de verbeterde woordenlijst goed bevalt
