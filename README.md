@@ -3,6 +3,9 @@
 Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
 
 - **De ringlijn**: je woorden wonen op 24 haltes, elk met een eigen onderwerp. Per dag doe je één halte. Was je weg, dan staat de tram nog waar je uitstapte en is een les niet langer dan anders.
+- **Een rit met tussenhaltes**: stukken van een minuut of drie, elk in een andere vorm. Na elk stuk is alles bewaard en kies je: uitstappen of doorrijden, tot een minuut of vijftien. Het eerste stuk telt al voor je reeks.
+- **Snelrit**: losse woorden van alle haltes. Je typt het hele woord, en zodra het er staat komt vanzelf het volgende.
+- **Struikelwoorden**: wat op drie verschillende dagen misging, eerst los en dan in een zin, tot het naar schatting een maand blijft hangen.
 - **Woorden in zinnen**: je vult je eigen woorden in, in de vorm die daar past. Wat je mist, komt in dezelfde les los terug. De zinnen zijn vooraf geschreven, zie [docs/zinnen.md](docs/zinnen.md).
 - **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke tien dagen verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
 - **Elke week een weekles**: uitleg, vormen, zinnen bouwen, fouten vinden en zelf schrijven rond één constructie. Die heeft een eigen weekreeks.
@@ -167,7 +170,7 @@ SELECT to_regclass('public.lessons') AS lessen,
 - `lessen` is leeg: Aiuto draait in een ander project. Vocale zegt dat op het scherm Lessen, en je kunt fouten daar met de hand invullen.
 - `lessen` is gevuld: de koppeling werkt.
 
-> **Beide apps hebben een tabel `review_logs`, met andere kolommen.** In één project kan er maar één van bestaan. Staan er `mode` en `s_before` in, dan is het die van Vocale en kan het herhalen in Aiuto zijn beoordelingen niet opslaan. Staan er `rating` en `state_before` in, dan is het andersom. De lessen zelf hebben hier geen last van. Herhaal je woorden dus in één van de twee apps.
+> **Let op bij een oude Aiuto.** Die gebruikte ook de naam `review_logs`, met andere kolommen dan Vocale. De huidige versie bewaart haar beoordelingen in `card_reviews`, en dan zitten de twee elkaar niet in de weg. Staan er in `review_logs` kolommen als `rating` en `state_before`, dan is de tabel van zo'n oude versie: werk Aiuto eerst bij.
 
 ### 8. AI (optioneel)
 

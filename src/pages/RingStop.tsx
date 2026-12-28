@@ -4,12 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGrammar } from '@/components/GrammarProvider';
 import { useStore } from '@/components/StoreProvider';
 import { SpeakButton } from '@/components/grammar/Sentence';
-import CorrectionEditor from '@/components/study/CorrectionEditor';
 import LineBadge from '@/components/tram/LineBadge';
 import { PAROLE } from '@/components/tram/lines';
 import { BackHeader, Label, Notice, Screen, TextAction } from '@/components/vocale/Primitives';
 import WordList from '@/components/vocale/WordList';
-import { retrievabilityToday, startingState, strongestState, wordState } from '@/lib/fsrs';
+import { retrievabilityToday, startingState } from '@/lib/fsrs';
 import { plain, render, variantCount } from '@/lib/ring/sentence';
 import { ringStop } from '@/lib/ring/stops';
 import { cn } from '@/lib/utils';
@@ -20,9 +19,8 @@ const SAMPLES = 3;
 export default function RingStopPage() {
   const navigate = useNavigate();
   const { halte } = useParams();
-  const { words, fsrsStates, updateWord } = useStore();
+  const { words, fsrsStates } = useStore();
   const { stops, lap, sentences, today } = useGrammar();
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [round, setRound] = useState(0);
 
   const info = ringStop(halte);
@@ -32,14 +30,11 @@ export default function RingStopPage() {
   const rows = useMemo(() => words
     .filter(w => w.category === halte)
     .map(word => {
-      const states = fsrsStates[word.id] ?? {};
-      const start = startingState(states, 'typed_nl_it');
-      return {
-        word, state: wordState(states, today), stability: strongestState(states)?.stability ?? null,
-        recall: start.stability === null ? -1 : retrievabilityToday(start, today) ?? 0,
-      };
+      const start = startingState(fsrsStates[word.id] ?? {}, 'typed_nl_it');
+      return { word, recall: start.stability === null ? -1 : retrievabilityToday(start, today) ?? 0 };
     })
-    .sort((a, b) => a.recall - b.recall), [words, fsrsStates, halte, today]);
+    .sort((a, b) => a.recall - b.recall)
+    .map(r => r.word), [words, fsrsStates, halte, today]);
 
   const samples = useMemo(() => {
     const pool = sentences.filter(s => s.theme === halte);
@@ -52,7 +47,6 @@ export default function RingStopPage() {
   }, [sentences, halte, round]);
 
   const back = () => navigate('/woorden');
-  const editing = editingId ? words.find(w => w.id === editingId) : undefined;
 
   if (!info || !tally) {
     return (
@@ -61,22 +55,6 @@ export default function RingStopPage() {
         <Notice title="Deze halte heeft nog geen woorden">
           Nieuwe woorden krijgen vanzelf een halte. Dat gebeurt één keer per week.
         </Notice>
-      </Screen>
-    );
-  }
-
-  if (editing) {
-    return (
-      <Screen>
-        <BackHeader onBack={() => setEditingId(null)} title="Woord aanpassen" label={info.name} />
-        <CorrectionEditor
-          word={editing} input="" typedDutch={false} showUseMyAnswer={false}
-          onCancel={() => setEditingId(null)}
-          onSave={(original, translation) => {
-            if (original && translation) void updateWord(editing.id, { original, translation });
-            setEditingId(null);
-          }}
-        />
       </Screen>
     );
   }
@@ -130,9 +108,9 @@ export default function RingStopPage() {
 
       <section className="mt-8">
         <Label>Woorden</Label>
-        <WordList className="mt-2" rows={rows} onPick={setEditingId} />
+        <WordList className="mt-2" words={rows} />
         <p className="mt-3 text-sm text-ink-weak">
-          Bovenaan staat wat het verst weg is. Tik op een woord om het te wijzigen.
+          Bovenaan staat wat het verst weg is.
         </p>
       </section>
     </Screen>

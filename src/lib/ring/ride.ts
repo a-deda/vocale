@@ -17,7 +17,7 @@ import type { Sentence, SentenceRow } from './sentence';
  * verstreken zijn, dus later is nooit verloren.
  */
 
-type States = Partial<Record<FsrsMode, FsrsState>>;
+export type States = Partial<Record<FsrsMode, FsrsState>>;
 type Rng = () => number;
 
 /** Hooguit dit deel van een rit komt van andere haltes. */
@@ -48,7 +48,7 @@ export interface RideInput {
   lapSize: number;
 }
 
-function shuffle<T>(items: T[], rng: Rng): T[] {
+export function shuffle<T>(items: T[], rng: Rng): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -120,7 +120,13 @@ export interface Stage {
 
 export interface Card extends QueueItem {
   stage?: Stage;
+  /** Snelrit: zodra het woord er staat, komt het volgende. */
+  quick?: boolean;
 }
+
+/** Horen deze twee kaarten bij dezelfde zin op het bord? */
+export const sameSentence = (a?: Card, b?: Card): boolean =>
+  !!a?.stage && a.mode === 'typed_nl_it' && a.stage.sentence.id === b?.stage?.sentence.id && b.mode === 'typed_nl_it';
 
 /** Meer dan drie gaten en er blijft geen zin over om op te steunen. */
 const MAX_GAPS = 3;
@@ -134,6 +140,8 @@ export interface ComposeInput {
   today: string;
   /** Het grammatica-onderwerp van vandaag: zinnen daarmee gaan voor. */
   topic?: ConstructionId | null;
+  /** Hooguit zoveel zinnen om te rangeren. */
+  wagonLimit?: number;
   rng?: Rng;
 }
 
@@ -144,7 +152,7 @@ export interface Ride {
 }
 
 export function composeRide({
-  picked, sentences, known, seen, today, topic = null, rng = Math.random,
+  picked, sentences, known, seen, today, topic = null, wagonLimit, rng = Math.random,
 }: ComposeInput): Ride {
   const isKnown = (id: string) => known.has(id);
   const byWord = new Map<string, Sentence[]>();
@@ -218,7 +226,7 @@ export function composeRide({
 
   const cards = groups.flatMap(g => g.cards);
   const staged = groups.flatMap(g => (g.cards[0].stage && g.cards[0].mode === 'typed_nl_it' ? [g.cards[0].stage.sentence] : []));
-  return { cards, shunting: shuffle(staged, rng).flatMap(wagons).slice(0, cards.length >= MIN_RIDE ? 2 : 1) };
+  return { cards, shunting: shuffle(staged, rng).flatMap(wagons).slice(0, wagonLimit ?? (cards.length >= MIN_RIDE ? 2 : 1)) };
 }
 
 const MIN_WAGONS = 5;

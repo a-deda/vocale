@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { StudySession, Word } from '@/types/word';
 
@@ -74,6 +74,7 @@ import Terminus from '@/pages/Terminus';
 import Today from '@/pages/Today';
 import RingStop from '@/pages/RingStop';
 import Study from '@/pages/Study';
+import WordPage from '@/pages/WordPage';
 import Words from '@/pages/Words';
 
 const session = (over: Partial<StudySession>): StudySession => ({
@@ -87,6 +88,9 @@ const LESSON = {
     avoided: [], strengths: [], vocabulary: [],
   },
 };
+
+const wrongOn = (id: string, days: string[]) =>
+  days.map(day => ({ card_id: id, grade: 1, reviewed_at: `${day}T10:00:00.000Z` }));
 
 /** Eén vervallen woord, één actief, één verankerd, één gloednieuw. */
 beforeEach(() => {
@@ -120,6 +124,7 @@ beforeEach(() => {
     updateWord: vi.fn(), deleteWord: vi.fn(), addWords: vi.fn(() => Promise.resolve(true)),
     updateStats: vi.fn(), autoTranslate: vi.fn(() => Promise.resolve({})),
     addSession: vi.fn(() => Promise.resolve()),
+    upsertFsrsState: vi.fn(() => Promise.resolve()), addReviewLog: vi.fn(() => Promise.resolve()),
   };
 });
 
@@ -132,6 +137,10 @@ async function renderAt(path: string) {
           <Route path="/woorden" element={<Words />} />
           <Route path="/halte/:halte" element={<RingStop />} />
           <Route path="/studeren" element={<Study />} />
+          <Route path="/snelrit" element={<Study kind="snel" />} />
+          <Route path="/struikelwoorden" element={<Study kind="struikel" />} />
+          <Route path="/woord/:woord" element={<WordPage />} />
+          <Route path="/woord/:woord/oefenen" element={<Study kind="woord" />} />
           <Route path="/toevoegen" element={<AddWords />} />
           <Route path="/grammatica" element={<Grammar />} />
           <Route path="/grammatica/:id" element={<Construction />} />
@@ -209,12 +218,14 @@ describe('de ringlijn', () => {
     expect(container.textContent).toContain('De tram bleef hier op je wachten');
   });
 
-  it('toont bij woorden de ring, de haltes en de hele lijst', async () => {
+  it('toont bij woorden de ring en de haltes, en zoekt door alle haltes heen', async () => {
     await renderAt('/woorden');
     expect(screen.getByText('Ronde 1, halte 1 van 2')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Casa|Cucina/ }).map(a => a.getAttribute('href'))).toEqual(['/halte/casa', '/halte/cucina']);
-    fireEvent.click(screen.getByRole('tab', { name: 'Alle woorden' }));
-    expect(screen.getByText('sfiorare')).toBeInTheDocument();
+    expect(screen.queryByText('sfiorare')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Zoek een woord'), { target: { value: 'sfior' } });
+    expect(screen.getByRole('link', { name: /sfiorare/ })).toHaveAttribute('href', '/woord/w3');
+    expect(screen.queryByRole('link', { name: /Casa/ })).not.toBeInTheDocument();
   });
 
   it('laat bij een halte haar woorden zien, met zinnen die kloppen', async () => {
@@ -246,11 +257,72 @@ describe('de ringlijn', () => {
 });
 
 describe('woorden', () => {
-  it('toont de staat van je woorden en elk woord met zijn houdbaarheid', async () => {
-    await renderAt('/woorden');
-    expect(screen.getByText('4 woorden in je bank')).toBeInTheDocument();
-    expect(screen.getByText('140 d')).toBeInTheDocument();
+  it('zegt in één zin hoeveel je er kent, en toont zonder haltes de hele lijst', async () => {
+    const { container } = await renderAt('/woorden');
+    expect(container.textContent).toMatch(/Je kent er nu naar schatting \d van de 4\./);
     expect(screen.getByText('sfiorare')).toBeInTheDocument();
+    // Geen dagen en geen blokjes meer: dat staat op de pagina van het woord.
+    expect(container.textContent).not.toMatch(/\d+ d\b|vervallen|wankel/);
+  });
+
+  it('biedt de snelrit altijd aan en struikelwoorden alleen als ze er zijn', async () => {
+    await renderAt('/woorden');
+    expect(screen.getByRole('link', { name: /Snelrit/ })).toHaveAttribute('href', '/snelrit');
+    expect(screen.queryByRole('link', { name: /Struikelwoorden/ })).not.toBeInTheDocument();
+    cleanup();
+    H.tables.review_logs = wrongOn('w1', ['2026-03-01', '2026-04-01', '2026-05-01']);
+    await renderAt('/woorden');
+    expect(await screen.findByRole('link', { name: /Struikelwoorden/ })).toHaveTextContent('1 woord dat vaak misging');
+  });
+
+  it('laat op de pagina van een woord zien hoe het ervoor staat en waar het in voorkomt', async () => {
+    H.tables.review_logs = wrongOn('w1', ['2026-05-01', '2026-04-01']);
+    H.tables.sentences = [{
+      id: 'z1', it: '[1:La soglia] è molto alta.', nl: '[1:De drempel] is erg hoog.', word_ids: ['w1'],
+      theme: 'casa', construction: null, hint: null, form: null, retired: false,
+    }];
+    H.tables.lessons = [{
+      ...LESSON,
+      analysis: { ...LESSON.analysis, errors: [{ said: 'Il soglia è alto', correct: 'La soglia è alta', explanation: 'Vrouwelijk.', category: 'lidwoord' }] },
+    }];
+    const { container } = await renderAt('/woord/w1');
+    expect(screen.getByRole('heading', { level: 1, name: 'la soglia' })).toBeInTheDocument();
+    expect(await screen.findByText('De drempel is erg hoog.')).toBeInTheDocument();
+    expect(await screen.findByText('Uit je lessen')).toBeInTheDocument();
+    await waitFor(() => expect(container.textContent).toContain('Gevraagd op 2 dagen, waarvan 2 keer mis, voor het laatst op 1 mei.'));
+    expect(screen.getByRole('link', { name: 'Oefen dit woord' })).toHaveAttribute('href', '/woord/w1/oefenen');
+  });
+
+  it('past een woord aan vanaf zijn eigen pagina', async () => {
+    await renderAt('/woord/w2');
+    fireEvent.click(screen.getByRole('button', { name: 'Aanpassen' }));
+    fireEvent.change(screen.getByLabelText('Nederlands'), { target: { value: 'verspillen' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Opslaan' }));
+    expect(H.store.updateWord).toHaveBeenCalledWith('w2', { original: 'sciupare', translation: 'verspillen' });
+  });
+
+  it('valt niet om bij een woord dat er niet meer is', async () => {
+    await renderAt('/woord/weg');
+    expect(screen.getByText('Dit woord is er niet')).toBeInTheDocument();
+    cleanup();
+    await renderAt('/woord/weg/oefenen');
+    expect(await screen.findByText('Dit woord is er niet')).toBeInTheDocument();
+  });
+
+  it('start een snelrit met woorden die je al kent, en zegt het als er geen struikelwoorden zijn', async () => {
+    await renderAt('/snelrit');
+    expect(await screen.findByPlaceholderText('typ het hele woord')).toBeInTheDocument();
+    cleanup();
+    await renderAt('/struikelwoorden');
+    expect(await screen.findByText('Geen struikelwoorden')).toBeInTheDocument();
+  });
+
+  it('oefent één woord zonder dat het als les telt', async () => {
+    await renderAt('/woord/w1/oefenen');
+    expect(await screen.findByText('de drempel')).toBeInTheDocument();
+    await playOn(() => !!screen.queryByText('Geoefend: la soglia'));
+    const [saved] = (H.store.addSession as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
+    expect(saved).toMatchObject({ kind: 'words', construction: null, completed: false });
   });
 
   it('zoekt in beide talen', async () => {

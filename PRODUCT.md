@@ -10,7 +10,7 @@ Iemand die al Italiaans spreekt, regelmatig gesprekken voert en merkt dat dezelf
 
 ## Product Purpose
 
-Vocale oefent twee dingen: woorden en grammatica, in dezelfde zinnen. Je woorden staan op de haltes van een ringlijn. Per dag doe je één halte, met de zwakste woorden van die plek en wat overstappers die niet kunnen wachten. Grammaticale constructies komen terug naarmate je ze vaker fout doet of vermijdt, met je eigen lesfouten als oefenmateriaal.
+Vocale oefent twee dingen: woorden en grammatica, in dezelfde zinnen. Je woorden staan op de haltes van een ringlijn. Per dag doe je één halte, met de zwakste woorden van die plek en wat overstappers die niet kunnen wachten. Wie tijd heeft, rijdt door: een rit bestaat uit stukken van een minuut of drie in wisselende vorm, zodat vijftien minuten niet als één lange rij kaarten voelt. Grammaticale constructies komen terug naarmate je ze vaker fout doet of vermijdt, met je eigen lesfouten als oefenmateriaal.
 
 Succes is: je opent de app op de meeste dagen voor één korte les, je doet de meeste weken de weekles, en constructies die je eerst ontweek gebruik je na een paar weken vanzelf.
 
@@ -29,9 +29,9 @@ Helder, eigenwijs, praktisch. De app praat als een goed bord op een station: kor
 
 1. **De eerstvolgende halte is altijd duidelijk.** Op Vandaag is precies één ding groot en gekleurd. Wat later kan, staat er kleiner onder.
 2. **Er stapelt niets op.** De app telt nergens hoeveel je achterloopt. Na een pauze staat de tram waar je uitstapte, en een les is even lang als altijd.
-3. **Klein mag, groot staat klaar.** Eén les van een minuut of vijf telt voor de dag. De weekles heeft een eigen reeks, zodat een gemiste week je dagen niet wist.
+3. **Klein mag, groot staat klaar.** Het eerste stuk van een rit, een minuut of drie, telt voor de dag. Doorrijden is een aanbod bij elke tussenhalte en nooit een opdracht. De weekles heeft een eigen reeks, zodat een gemiste week je dagen niet wist.
 4. **Eerlijk over wat je kunt.** Een cijfer zonder genoeg metingen staat er niet. Een prognose heet prognose. Doet iets het niet, dan staat er wat er mist.
-5. **Zelf maken boven herkennen.** Een woord ken je als je het in een zin kunt zetten, in de goede vorm. Aanwijzen is de opstap; typen en zelf een zin schrijven is het doel.
+5. **Zelf maken boven herkennen.** Een woord ken je als je het in een zin kunt zetten, in de goede vorm. Aanwijzen is de opstap; typen en zelf een zin schrijven is het doel. Tempo mag, maar ook in de snelrit typ je het hele woord met het lidwoord.
 6. **De metafoor werkt voor de les.** Woorden zijn de ring, grammatica zijn de lijnen erdoorheen, samen één kaart. Dat ordent en geeft kleur. Een knop heet gewoon Nakijken.
 7. **Mobiel is primair.** Een scherm dat op 390 pixels niet klopt, is niet af.
 

@@ -31,6 +31,8 @@ const H = vi.hoisted(() => {
     queue: [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }] as
       { cardId: string; mode: string; dueDate: string | null; stage?: unknown }[],
     shunting: [] as unknown[],
+    /** Meer stukken achter elkaar; anders is de rit één stuk van `queue`. */
+    legs: null as { form: string; cards: unknown[]; shunting: unknown[] }[] | null,
     ring: { lap: null, stops: [] } as { lap: unknown; stops: unknown[] },
     retire: vi.fn((_id: string) => Promise.resolve(true)),
     updateWord: vi.fn(() => Promise.resolve()),
@@ -70,7 +72,7 @@ vi.mock('@/components/GrammarProvider', () => ({
     weeks: { weeks: 0, longest: 0, doneThisWeek: false },
     route: { stops: [], finished: true },
     sentences: [], sentenceState: 'ready', retire: H.state.retire, ai: 'off',
-    boarding: () => [], ...H.state.ring,
+    boarding: () => [], stumbles: [], stumblesReady: true, ...H.state.ring,
   }),
 }));
 
@@ -80,9 +82,12 @@ vi.mock('@/components/GrammarProvider', () => ({
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
 // Maak de rit deterministisch; de rest (nakijken, plannen) blijft echt.
-vi.mock('@/lib/ring/ride', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/ring/ride')>();
-  return { ...actual, composeRide: () => ({ cards: H.state.queue, shunting: H.state.shunting }) };
+vi.mock('@/lib/ring/legs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ring/legs')>();
+  return {
+    ...actual,
+    planRide: () => H.state.legs ?? [{ form: 'zinnen', cards: H.state.queue, shunting: H.state.shunting }],
+  };
 });
 
 import Study from '@/pages/Study';
@@ -99,6 +104,7 @@ beforeEach(() => {
   H.state.fsrsStates = {};
   H.state.queue = [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }];
   H.state.shunting = [];
+  H.state.legs = null;
   H.state.ring = { lap: null, stops: [] };
   H.state.retire.mockClear();
   H.state.updateWord.mockClear();
@@ -578,5 +584,139 @@ describe('Study – woorden in een zin', () => {
     fireEvent.click(screen.getByText('Verder'));
     expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
     expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ construction: 'casa', completed: true, wordsStudied: 1 });
+  });
+});
+
+describe('Study – een rit met tussenhaltes', () => {
+  const WORDS = [['w1', 'parlare', 'praten'], ['w2', 'la soglia', 'de drempel'], ['w3', 'il rimpianto', 'de spijt']];
+  const loose = (id: string) => ({ cardId: id, mode: 'typed_nl_it', dueDate: null });
+  const quick = (id: string) => ({ ...loose(id), quick: true });
+  const field = () => screen.getByRole<HTMLInputElement>('textbox');
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  const sessions = () => H.state.addSession.mock.calls.map(c => c[0] as Record<string, unknown>);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    H.state.words = WORDS.map(([id, original, translation]) => H.makeWord({ id, original, translation }));
+    H.state.ring = {
+      stops: [{ key: 'casa', name: 'Casa', nl: '' }],
+      lap: { number: 1, visited: new Set(), size: 24, next: 'casa', today: [], closed: false, daysAway: null },
+    };
+    H.state.legs = [
+      { form: 'zinnen', cards: [loose('w1')], shunting: [] },
+      { form: 'snel', cards: [quick('w2'), quick('w3')], shunting: [] },
+    ];
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  /** Eerste stuk: het ene woord goed of fout, en dan staan we bij de tussenhalte. */
+  const firstLeg = (right = true) => {
+    renderStudy();
+    if (!right) {
+      type('mangiare');
+      fireEvent.click(screen.getByText('Nakijken'));
+      fireEvent.click(screen.getByText('Verder'));
+    }
+    type('parlare');
+    fireEvent.click(screen.getByText('Nakijken'));
+    act(() => { vi.advanceTimersByTime(1100); });
+  };
+
+  it('bewaart elk stuk apart, en alleen het eerste zet de ring een halte verder', () => {
+    firstLeg();
+    expect(screen.getByRole('heading', { name: 'Snelrit' })).toBeInTheDocument();
+    expect(sessions()).toEqual([expect.objectContaining({ construction: 'casa', completed: true, wordsStudied: 1, correct: 1 })]);
+
+    fireEvent.click(screen.getByText('Rijd door'));
+    type('la soglia');
+    type('il rimpianto');
+    expect(sessions()[1]).toMatchObject({ construction: null, completed: true, wordsStudied: 2, correct: 2 });
+    expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
+    expect(screen.getByText('3 van 3 (100%)')).toBeInTheDocument();
+  });
+
+  it('laat je uitstappen zonder dat er iets verloren gaat', () => {
+    firstLeg();
+    fireEvent.click(screen.getByText('Stap uit'));
+    expect(screen.getByText('1 van 1 (100%)')).toBeInTheDocument();
+    expect(sessions()).toHaveLength(1);
+  });
+
+  it('telt een woord dat pas bij de herkansing lukte niet als in één keer goed', () => {
+    firstLeg(false);
+    expect(screen.getByText('0 van de 1 in één keer goed')).toBeInTheDocument();
+    expect(sessions()[0]).toMatchObject({ wordsStudied: 1, correct: 0, incorrect: 1 });
+  });
+
+  it('laat een gemist woord in de snelrit nog eens meerijden, zonder het dubbel te tellen', () => {
+    firstLeg(false);
+    fireEvent.click(screen.getByText('Rijd door'));
+    type('la soglia');
+    type('il rimpianto');
+    expect(screen.getByText('praten')).toBeInTheDocument();
+    type('parlare');
+    expect(sessions()[1]).toMatchObject({ wordsStudied: 2, correct: 2 });
+  });
+
+  describe('de snelrit', () => {
+    beforeEach(() => { H.state.legs = [{ form: 'snel', cards: [quick('w2'), quick('w3')], shunting: [] }]; });
+
+    it('gaat door zodra het hele woord er staat, zonder knop en zonder leeg veld ertussen', () => {
+      renderStudy();
+      const input = field();
+      type('la sogli');
+      expect(screen.getByText('de drempel')).toBeInTheDocument();
+      type('la soglia');
+      expect(screen.getByText('de spijt')).toBeInTheDocument();
+      expect(screen.getByText('la soglia')).toBeInTheDocument();
+      // Hetzelfde veld, anders klapt op de telefoon het toetsenbord dicht.
+      expect(field()).toBe(input);
+      expect(input.value).toBe('');
+      expect(H.state.upsertFsrsState).toHaveBeenCalledWith('w2', 'typed_nl_it', expect.anything());
+    });
+
+    it('gaat niet door op het woord zonder lidwoord, en rekent een verkeerd lidwoord bijna goed', () => {
+      renderStudy();
+      type('soglia');
+      expect(screen.getByText('de drempel')).toBeInTheDocument();
+      type('il soglia');
+      expect(screen.getByText('de drempel')).toBeInTheDocument();
+      type('la soglia');
+      expect(screen.getByText('de spijt')).toBeInTheDocument();
+      expect(screen.getByText(/let op het lidwoord/)).toBeInTheDocument();
+      type('il rimpianto');
+      expect(screen.getByText('de drempel')).toBeInTheDocument(); // komt nog een keer terug
+      type('la soglia');
+      expect(sessions()[0]).toMatchObject({ wordsStudied: 2, correct: 1 });
+    });
+
+    it('laat je een gemist woord overtypen en vraagt het later nog eens', () => {
+      renderStudy();
+      fireEvent.click(screen.getByText('Ik weet het niet'));
+      expect(screen.getByText('Nog niet, dit is het')).toBeInTheDocument();
+      expect(screen.getByText('la soglia')).toBeInTheDocument();
+      type('la soglia');
+      expect(screen.getByText('de spijt')).toBeInTheDocument();
+      type('il rimpianto');
+      expect(screen.getByText('de drempel')).toBeInTheDocument();
+    });
+
+    it('ziet een Enter vlak na het wisselen niet als "ik weet het niet"', () => {
+      renderStudy();
+      type('la soglia');
+      expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(true);
+    });
+
+    it('haalt een vorig woord weg dat het toetsenbord ervoor plakt', () => {
+      renderStudy();
+      type('la soglia');
+      type('la sogliai');
+      expect(field().value).toBe('i');
+      type('il rimpianto');
+      expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
+    });
   });
 });

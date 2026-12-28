@@ -154,7 +154,7 @@ function verdict(
   if (result === 'correct') return 'Goed gerekend';
   if (result === 'wrong')   return 'Nog niet';
   if (note === 'form')      return 'Goed woord, andere vorm';
-  if (note === 'article')   return 'Bijna, het lidwoord hoort erbij';
+  if (note === 'article')   return 'Bijna, let op het lidwoord';
   return accentsOnly(input, correct) ? 'Bijna, je mist het accent' : 'Bijna';
 }
 
