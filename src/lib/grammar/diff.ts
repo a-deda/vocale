@@ -1,4 +1,4 @@
-import { normalize } from './match';
+import { normalize, plainWords } from './match';
 
 /** Een stuk van beide zinnen: gelijk, of juist de plek waar ze uiteenlopen. */
 export interface Part {
@@ -10,14 +10,14 @@ export interface Part {
 /**
  * Twee zinnen woord voor woord naast elkaar, met de langste gemeenschappelijke
  * rij als houvast. Zo komen twee losse verschillen er ook als twee uit, en niet
- * als één stuk met alles wat ertussen staat. Hoofdletters en leestekens tellen
- * niet mee.
+ * als één stuk met alles wat ertussen staat. Hoofdletters, leestekens en
+ * het verschil tussen a en ad tellen niet mee.
  */
 export function diffParts(said: string, correct: string): Part[] {
   const a = said.split(/\s+/).filter(Boolean);
   const b = correct.split(/\s+/).filter(Boolean);
-  const x = a.map(normalize);
-  const y = b.map(normalize);
+  const x = plainWords(a.map(normalize));
+  const y = plainWords(b.map(normalize));
 
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
@@ -56,11 +56,13 @@ export function overlap(parts: Part[]): number {
 
 /**
  * Is de goede zin nog te herkennen als verbetering van de jouwe? Meer dan de
- * helft gelijk is genoeg. Precies de helft ook, als het woord voor woord past:
- * "il mela è rosso" en "la mela è rossa" zijn duidelijk dezelfde zin. Daaronder
- * is het een andere zin, en zegt een markering per woord niets meer.
+ * helft gelijk is genoeg. Precies de helft ook, als er maar één plek anders is of
+ * als het woord voor woord past: "il mela è rosso" en "la mela è rossa" zijn
+ * duidelijk dezelfde zin. Daaronder is het een andere zin, en zegt een markering
+ * per woord niets meer.
  */
 export function recognisable(parts: Part[]): boolean {
   const same = overlap(parts);
-  return same > 0.5 || (same === 0.5 && parts.every(p => p.wrong.length === p.right.length));
+  if (same !== 0.5) return same > 0.5;
+  return parts.filter(p => !p.same).length === 1 || parts.every(p => p.wrong.length === p.right.length);
 }

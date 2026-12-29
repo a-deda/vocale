@@ -32,6 +32,25 @@ export function normalize(text: string): string {
     .trim();
 }
 
+/**
+ * Twee schrijfwijzen van hetzelfde woord worden er één. "Ad amare" en "a amare"
+ * zijn allebei goed Italiaans, net als "ed" en "e", en tra is hetzelfde als fra.
+ * Die d hoort alleen voor een klinker: "ad Roma" blijft fout.
+ *
+ * @param next het woord na de laatste, als dat buiten de rij staat
+ */
+export function plainWords(words: string[], next = ''): string[] {
+  return words.map((word, i) => {
+    if (word === 'fra') return 'tra';
+    return /^[aeo]d$/.test(word) && /^[aeiouàèéìòù]/.test(words[i + 1] ?? next) ? word[0] : word;
+  });
+}
+
+/** @param after bij een open plek: hoe de zin daarna verdergaat */
+export function plainText(text: string, after = ''): string {
+  return plainWords(normalize(text).split(' '), normalize(after).split(' ')[0]).join(' ');
+}
+
 function stripAccents(text: string): string {
   return text
     .normalize('NFD')
@@ -85,20 +104,25 @@ function similarity(a: string, b: string): number {
   return shared * 100 - Math.abs(a.length - b.length);
 }
 
-export function check(input: string, accept: string[]): MatchResult {
-  const given = normalize(input);
+/** @param after bij een open plek: hoe de zin daarna verdergaat. Bepaalt of "ad" er mag staan. */
+export function check(input: string, accept: string[], after?: string): MatchResult {
+  const plain = (text: string) => plainText(text, after);
+  const given = plain(input);
   const all = accept.flatMap(variants);
-  const closest = [...all].sort((a, b) => similarity(given, normalize(b)) - similarity(given, normalize(a)))[0] ?? '';
+  const closest = [...all].sort((a, b) => similarity(given, plain(b)) - similarity(given, plain(a)))[0] ?? '';
   if (!given) return { verdict: 'wrong', closest: all[0] ?? '' };
 
-  const exact = all.find(v => normalize(v) === given);
+  const exact = all.find(v => normalize(v) === normalize(input));
   if (exact) return { verdict: 'correct', closest: exact };
+  const spelled = all.find(v => plain(v) === given);
+  // Op een open plek blijft staan wat jij schreef: dat was net zo goed.
+  if (spelled) return { verdict: 'correct', closest: after === undefined ? spelled : input.trim() };
 
   const bare = stripAccents(given);
-  const accent = all.find(v => stripAccents(normalize(v)) === bare);
+  const accent = all.find(v => stripAccents(plain(v)) === bare);
   if (accent) return { verdict: 'almost', note: 'accent', closest: accent };
 
-  const typo = all.find(v => isStemTypo(bare, stripAccents(normalize(v))));
+  const typo = all.find(v => isStemTypo(bare, stripAccents(plain(v))));
   if (typo) return { verdict: 'almost', note: 'typo', closest: typo };
 
   return { verdict: 'wrong', closest };

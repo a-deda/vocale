@@ -99,7 +99,23 @@ describe('lessen uit aiuto lezen', () => {
     expect(overlap(diffParts('Ciao, a domani!', 'ciao a domani'))).toBe(1);
     expect(overlap(diffParts('Uno due', 'Tre quattro'))).toBe(0);
     expect(recognisable(diffParts('Il mela è rosso', 'La mela è rossa'))).toBe(true);
+    // Eén plek anders, al zijn het twee woorden tegen één.
+    expect(recognisable(diffParts("C'è un altro strada", "C'è un'altra strada"))).toBe(true);
+    // Een d erbij is geen verschil.
+    expect(overlap(diffParts('Provo ad aprire la porta', 'Provo a aprire la porta'))).toBe(1);
     expect(recognisable(diffParts('Il pane finito', 'Non abbiamo più pane'))).toBe(false);
+  });
+
+  it('haalt je fout uit het citaat als de analyse hem weg poetste', () => {
+    const correct = 'Ho trovato una sedia comoda.';
+    const read = (quote: string, said = correct) => parseLesson(row({ analysis: { errors: [{ quote, said, correct, nl: 'Ik heb een fijne stoel gevonden.' }] } }))!.errors.map(e => e.said);
+    expect(read('ho ho trovato un 1 sedia sedia comoda')).toEqual(['Ho trovato un sedia comoda']);
+    // Stond hij er wel, dan blijft die zin staan.
+    expect(read('ho ho trovato un 1 sedia', 'Ho trovato un sedia comoda.')).toEqual(['Ho trovato un sedia comoda.']);
+    // Ook in het citaat geen fout, hooguit iets extra's: dan is er niets te oefenen.
+    expect(read('ho ho trovato una sedia comoda')).toEqual([]);
+    expect(read('ieri ho trovato una sedia comoda')).toEqual([]);
+    expect(read('')).toEqual([]);
   });
 
   it('houdt dezelfde sleutel als de les opnieuw geanalyseerd wordt', () => {
@@ -137,6 +153,23 @@ describe('oefeningen uit een fout', () => {
     });
   });
 
+  it('legt een nieuwe zin uit aan die zin zelf, of zegt dat de uitleg over je les gaat', () => {
+    expect(make({ drill })[1].why).toBe('In je les: Na vorrei che.');
+    expect(make({ drill: { ...drill, why: 'Na mi piacerebbe che.' } })[1].why).toBe('Na mi piacerebbe che.');
+    expect(make({ drill, explanation: '' })[1].why).toBeUndefined();
+  });
+
+  it('geeft bij woordkeuze de eerste letter, want daar past vaak meer', () => {
+    const [own, fresh] = make({
+      said: 'La minestra è forte', correct: 'La minestra è piccante', nl: 'De soep is pittig', category: 'woordkeuze', construction: null,
+      drill: { sentence: 'Questa salsa è troppo ___.', answer: 'piccante', hint: 'pittig', nl: 'Deze saus is te pittig.' },
+    });
+    expect(own.hint).toBe('je zei ‘forte’, begint met ‘p’');
+    expect(fresh.hint).toBe('pittig, begint met ‘p’');
+    // Noemt de aanwijzing het woord al, dan is er niets te raden.
+    expect(make({ category: 'woordkeuze', drill: { ...drill, answer: 'piccante', hint: 'forte of piccante' } })[1].hint).toBe('forte of piccante');
+  });
+
   it.each([
     [{ ...drill, sentence: 'Zonder open plek.' }],
     [{ ...drill, answer: '' }],
@@ -171,7 +204,7 @@ describe('oefeningen uit een fout', () => {
   it('vraagt een zin die helemaal anders moest vanuit het Nederlands, en zonder Nederlands niet', () => {
     const rewrite = { said: 'La gente parla di museo no aperto', correct: 'Dicono che il museo sia chiuso' };
     expect(make({ ...rewrite, nl: 'Ze zeggen dat het museum dicht is' })).toMatchObject([
-      { kind: 'translate', prompt: 'Ze zeggen dat het museum dicht is', hint: 'Let op de congiuntivo', answer: 'Dicono che il museo sia chiuso' },
+      { kind: 'translate', prompt: 'Ze zeggen dat het museum dicht is', hint: 'Je zei ‘La gente parla di museo no aperto’, let op de congiuntivo', answer: 'Dicono che il museo sia chiuso' },
     ]);
     expect(make({ ...rewrite, nl: undefined })).toEqual([]);
     // Wat je zelf invoerde, verdwijnt niet stilletjes.

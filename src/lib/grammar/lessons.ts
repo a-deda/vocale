@@ -4,7 +4,7 @@ import type { ConstructionId } from './constructions';
 import { diffParts, recognisable } from './diff';
 import type { Part } from './diff';
 import { hash } from './dsl';
-import { normalize } from './match';
+import { normalize, plainText } from './match';
 import { sentenceCase, tidySpeech } from './tidy';
 import type { Exercise, ExerciseSource } from './types';
 import { isPlayable, literal } from './validate';
@@ -27,6 +27,8 @@ export interface LessonDrill {
   answer: string;
   hint: string;
   nl: string;
+  /** De regel, uitgelegd aan deze zin. De eerste lessen met een nieuwe zin missen hem. */
+  why?: string;
 }
 
 export interface LessonError {
@@ -99,8 +101,21 @@ function readable(v: unknown): string {
 function parseDrill(v: unknown): LessonDrill | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const d = v as Record<string, unknown>;
-  const drill = { sentence: text(d.sentence).replace(/_{2,}/g, '___'), answer: text(d.answer), hint: text(d.hint), nl: text(d.nl) };
+  const drill = { sentence: text(d.sentence).replace(/_{2,}/g, '___'), answer: text(d.answer), hint: text(d.hint), nl: text(d.nl), why: text(d.why) || undefined };
   return drill.sentence && drill.answer && drill.nl ? drill : undefined;
+}
+
+/**
+ * Wat je zei, opgeschoond. De analyse poetst soms ook de fout zelf weg, en dan
+ * staan er twee gelijke zinnen. Het letterlijke citaat heeft hem dan nog.
+ */
+function saidIn(e: Record<string, unknown>, correct: string): string {
+  const said = tidySpeech(text(e.said), correct);
+  const quote = text(e.quote);
+  if (!quote || plainText(said) !== plainText(correct)) return said;
+  const quoted = tidySpeech(quote, correct);
+  // Staat er in het citaat alleen iets extra's, dan was er echt geen fout.
+  return diffParts(quoted, correct).some(p => !p.same && p.right.length > 0) ? quoted : said;
 }
 
 export function parseLesson(row: Record<string, unknown>): Lesson | null {
@@ -117,15 +132,15 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
         // Over wat er in de les staat, niet over wat wij ervan maken: zo blijft
         // de voortgang staan als het opschonen beter wordt.
         key: hash(`${normalize(heard)}|${normalize(correct)}`),
-        said: tidySpeech(heard, correct), correct: sentenceCase(correct), category,
+        said: saidIn(e, correct), correct: sentenceCase(correct), category,
         nl: text(e.nl) || undefined,
         explanation: text(e.explanation),
         construction: isConstructionId(e.construction) ? e.construction : BY_CATEGORY[category] ?? null,
         drill: parseDrill(e.drill),
       };
     })
-    // Verschilden ze alleen in een hapering, dan was er geen fout.
-    .filter(e => e.said && e.correct && normalize(e.said) !== normalize(e.correct) && !MISHEARD.test(e.explanation));
+    // Verschilden ze alleen in een hapering of in a en ad, dan was er geen fout.
+    .filter(e => e.said && e.correct && plainText(e.said) !== plainText(e.correct) && !MISHEARD.test(e.explanation));
 
   const avoided = list(analysis.avoided)
     .filter(a => isConstructionId(a.construction) && text(a.could_say))
@@ -222,8 +237,17 @@ export interface Mistake {
 
 const unpunctuated = (words: string[]) => words.join(' ').replace(/[.,!?;:]+$/, '');
 
+/**
+ * Bij woordkeuze past er vaak meer dan één woord. De eerste letter wijst er één
+ * aan, tenzij de aanwijzing het woord al noemt.
+ */
+function pinned(hint: string, answer: string, category?: string): string {
+  if (category !== 'woordkeuze' || normalize(hint).split(' ').includes(normalize(answer))) return hint;
+  return [hint, `begint met ‘${answer.charAt(0).toLowerCase()}’`].filter(Boolean).join(', ');
+}
+
 /** De goede zin met een open plek, voor elk stukje dat jij anders zei. */
-function gapsIn(parts: Part[], about: string | null): Pick<Exercise, 'prompt' | 'hint' | 'answer'>[] {
+function gapsIn(parts: Part[], about: string | null, category?: string): Pick<Exercise, 'prompt' | 'hint' | 'answer'>[] {
   if (!recognisable(parts)) return [];
   return parts.flatMap((part, at) => {
     if (part.same || part.right.length === 0 || part.right.length > MAX_GAP_WORDS) return [];
@@ -232,7 +256,7 @@ function gapsIn(parts: Part[], about: string | null): Pick<Exercise, 'prompt' | 
     const heard = part.wrong.length > 0 ? `je zei ‘${unpunctuated(part.wrong)}’` : 'hier ontbrak iets';
     return [{
       prompt: parts.flatMap((p, i) => (i === at ? [`___${punctuation}`] : p.right)).join(' '),
-      hint: about ? `${heard}, let op ${about}` : heard,
+      hint: category === 'woordkeuze' ? pinned(heard, answer, category) : about ? `${heard}, let op ${about}` : heard,
       answer,
     }];
   });
@@ -258,7 +282,7 @@ export function exercisesFromMistake(m: Mistake, source: ExerciseSource, origin:
   const about = ABOUT[m.category ?? ''] ?? (m.construction ? constructionInfo(m.construction).label.toLowerCase() : null);
   const base = { construction: m.construction, source, why: m.explanation || undefined, origin };
 
-  const [first, second] = gapsIn(parts, about)
+  const [first, second] = gapsIn(parts, about, m.category)
     .map((g, i): Exercise => ({ ...base, ...g, id: `l_${m.key}_${i === 0 ? 'g' : 'h'}`, kind: 'gap', nl, accept: [g.answer] }))
     .filter(isPlayable);
 
@@ -267,7 +291,7 @@ export function exercisesFromMistake(m: Mistake, source: ExerciseSource, origin:
     if (!first && nl) {
       return {
         ...base, id: `l_${m.key}_v`, kind: 'translate', prompt: nl,
-        hint: about ? `Let op ${about}` : undefined, answer: correct, accept: [correct],
+        hint: `Je zei ‘${unpunctuated([said])}’${about ? `, let op ${about}` : ''}`, answer: correct, accept: [correct],
       };
     }
     const oneThing = recognisable(parts) && parts.filter(p => !p.same).length === 1;
@@ -282,7 +306,9 @@ export function exercisesFromMistake(m: Mistake, source: ExerciseSource, origin:
 
   const fresh: Exercise | null = m.drill ? {
     ...base, id: `l_${m.key}_d`, kind: 'gap', origin: 'Nieuwe zin bij een lesfout',
-    prompt: literal(m.drill.sentence), hint: literal(m.drill.hint) || undefined, nl: m.drill.nl,
+    prompt: literal(m.drill.sentence), hint: pinned(literal(m.drill.hint), literal(m.drill.answer), m.category) || undefined, nl: m.drill.nl,
+    // De uitleg bij de fout gaat soms over een woord dat in deze zin niet voorkomt.
+    why: m.drill.why ?? (m.explanation ? `In je les: ${m.explanation}` : undefined),
     answer: literal(m.drill.answer), accept: [literal(m.drill.answer)],
   } : null;
 

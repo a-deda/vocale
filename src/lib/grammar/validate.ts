@@ -1,5 +1,5 @@
 import type { Exercise } from './types';
-import { normalize } from './match';
+import { normalize, plainText } from './match';
 import { variants } from './pattern';
 
 /** Tekst van buiten (lessen, eigen invoer, AI) mag geen patroontekens bevatten. */
@@ -27,9 +27,11 @@ export function isPlayable(e: Exercise): boolean {
       return holes === 1 && normalize(e.answer).split(' ').length <= 6;
     case 'choose': {
       if (holes > 1 || !e.options || e.options.length < 2 || e.options.length > 4) return false;
-      if (new Set(e.options.map(normalize)).size !== e.options.length) return false;
-      const right = new Set(e.accept.flatMap(variants).map(normalize));
-      return e.options.filter(o => right.has(normalize(o))).length === 1;
+      // Met "a" en "ad" ernaast zijn er twee goede knoppen.
+      const plain = (o: string) => plainText(o, e.prompt.split('___')[1]);
+      if (new Set(e.options.map(plain)).size !== e.options.length) return false;
+      const right = new Set(e.accept.flatMap(variants).map(plain));
+      return e.options.filter(o => right.has(plain(o))).length === 1;
     }
     case 'order': {
       const words = normalize(e.answer).split(' ');
