@@ -313,12 +313,16 @@ export default function Study({ kind = 'ring' }: { kind?: RideKind }) {
       scoreRef.current.anchored.set(item.cardId, stripAnnotations(item.word.original));
     }
 
-    await upsertFsrsState(item.cardId, usedMode, newState);
-    await addReviewLog({
-      ...logPartial,
-      cardId: item.cardId, mode: usedMode, responseMs, thinkMs,
-      inputMedium: detectInputMedium(),
-    });
+    // Samen, niet na elkaar: zonder verbinding duurt het eerste seconden, en wie
+    // dan de app sluit, zou het tweede niet eens in de wachtrij hebben gezet.
+    await Promise.all([
+      upsertFsrsState(item.cardId, usedMode, newState),
+      addReviewLog({
+        ...logPartial,
+        cardId: item.cardId, mode: usedMode, responseMs, thinkMs,
+        inputMedium: detectInputMedium(),
+      }),
+    ]);
 
     const allStates = { ...(fsrsStates[item.cardId] ?? {}), [usedMode]: newState };
     const maxStability = Math.max(0, ...FSRS_MODES.map(m => allStates[m]?.stability ?? 0));

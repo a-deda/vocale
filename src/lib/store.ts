@@ -3,16 +3,18 @@ import { Word, UserStats, StudySession } from '@/types/word';
 import { advanceStreak, isCompleted, kindOf } from '@/lib/streak';
 import { rememberSessionMeta, sessionMetaFor } from '@/lib/session-meta';
 import { supabase } from '@/integrations/supabase/client';
+import type { TablesInsert } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 import type { FsrsMode, FsrsState, FsrsReviewLog } from '@/lib/fsrs';
 import { FSRS_MODES, cappedDueDate, emptyFsrsState } from '@/lib/fsrs';
 import { fetchAll, isComplete } from '@/lib/fetch-all';
 import {
-  PendingSession, makeClientId, readPendingSessions,
+  PendingReviewLog, PendingSession, makeClientId, readPendingSessions,
   queuePendingSession, unqueuePendingSession,
   queuePendingFsrsState,
   readPendingFsrsStates,
   unqueuePendingFsrsState,
+  queuePendingReviewLog, readPendingReviewLogs, unqueuePendingReviewLog,
 } from '@/lib/session-outbox';
 
 export type FsrsStatesMap = Record<string, Partial<Record<FsrsMode, FsrsState>>>;
@@ -26,6 +28,8 @@ export type ReviewLogRow = Pick<
 
 /** Zoveel recente reviews zijn genoeg voor de cijfers op het overzicht. */
 const REVIEW_LOG_WINDOW = 500;
+/** Later toegevoegd aan `review_logs`; een oudere database kent ze niet. */
+const LATE_LOG_COLUMNS = ['effective_grade', 'input_medium', 'think_ms'];
 
 const DEFAULT_STATS: UserStats = {
   currentStreak: 0,
@@ -384,6 +388,35 @@ export function useWordStore() {
     }
   }, [sendFsrsState]);
 
+  /** Stuur één regel van het logboek en haal hem uit de wachtrij zodra hij er staat. */
+  const sendReviewLog = useCallback(async (uid: string, { id, row }: PendingReviewLog) => {
+    const insert = (payload: Record<string, unknown>) => withRetry(() => supabase
+      .from('review_logs')
+      .insert(payload as TablesInsert<'review_logs'>));
+
+    const full = { ...row, id, user_id: uid };
+    let res = await insert(full);
+
+    // Kolommen die pas later zijn toegevoegd. Staan ze nog niet op de database,
+    // dan is een kalere log beter dan geen.
+    if (res.error && needsColumnFallback(res.error, ...LATE_LOG_COLUMNS)) {
+      res = await insert(Object.fromEntries(Object.entries(full).filter(([k]) => !LATE_LOG_COLUMNS.includes(k))));
+    }
+
+    // 23505: hij stond er al, alleen het antwoord kwam destijds niet terug.
+    // Andere 22- en 23-codes gaan over de rij zelf, bijvoorbeeld een woord dat
+    // intussen is verwijderd. Opnieuw proberen helpt daar nooit.
+    const settled = !res.error || /^2[23]/.test(res.error.code ?? '');
+    if (settled) unqueuePendingReviewLog(uid, id);
+    if (res.error && res.error.code !== '23505') console.error('Review log opslaan mislukt:', res.error.message);
+  }, []);
+
+  const flushPendingReviewLogs = useCallback(async () => {
+    const uid = userIdRef.current;
+    if (!uid) return;
+    for (const pending of readPendingReviewLogs(uid)) await sendReviewLog(uid, pending);
+  }, [sendReviewLog]);
+
   const loadAll = useCallback(async () => {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (!user) {
@@ -482,7 +515,8 @@ export function useWordStore() {
     setLoading(false);
     void flushPendingSessions();
     void flushPendingFsrsStates();
-  }, [applyStats, flushPendingSessions, flushPendingFsrsStates]);
+    void flushPendingReviewLogs();
+  }, [applyStats, flushPendingSessions, flushPendingFsrsStates, flushPendingReviewLogs]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -516,7 +550,11 @@ export function useWordStore() {
   // Zodra de verbinding terug is of de app weer op de voorgrond komt: alsnog
   // versturen wat er blijven staan is.
   useEffect(() => {
-    const retry = () => { void (loadedRef.current ? flushPendingSessions() : loadAll()); };
+    const retry = () => {
+      if (!loadedRef.current) { void loadAll(); return; }
+      void flushPendingSessions();
+      void flushPendingReviewLogs();
+    };
     const onVisible = () => { if (document.visibilityState === 'visible') retry(); };
     window.addEventListener('online', retry);
     document.addEventListener('visibilitychange', onVisible);
@@ -524,7 +562,7 @@ export function useWordStore() {
       window.removeEventListener('online', retry);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [flushPendingSessions, loadAll]);
+  }, [flushPendingSessions, flushPendingReviewLogs, loadAll]);
 
   /** Geeft terug of het gelukt is; het toevoegscherm houdt de lijst anders vast. */
   const addWords = useCallback(async (newWords: Omit<Word, 'id'>[]): Promise<boolean> => {
@@ -646,41 +684,28 @@ export function useWordStore() {
       thinkMs:    log.thinkMs,
     }, ...prev].slice(0, REVIEW_LOG_WINDOW));
 
-    const row = {
-      card_id:       log.cardId,
-      user_id:       uid,
-      mode:          log.mode,
-      grade:         log.grade,
-      r_at_review:   log.rAtReview,
-      s_before:      log.sBefore,
-      s_after:       log.sAfter,
-      d_before:      log.dBefore,
-      d_after:       log.dAfter,
-      interval_days: log.intervalDays,
-      reviewed_at:   log.reviewedAt,
-      response_ms:   log.responseMs,
+    const pending: PendingReviewLog = {
+      id: makeClientId(),
+      row: {
+        card_id:         log.cardId,
+        mode:            log.mode,
+        grade:           log.grade,
+        r_at_review:     log.rAtReview,
+        s_before:        log.sBefore,
+        s_after:         log.sAfter,
+        d_before:        log.dBefore,
+        d_after:         log.dAfter,
+        interval_days:   log.intervalDays,
+        reviewed_at:     log.reviewedAt,
+        response_ms:     log.responseMs,
+        effective_grade: log.effectiveGrade,
+        input_medium:    log.inputMedium,
+        think_ms:        log.thinkMs,
+      },
     };
-
-    // Kolommen die pas later zijn toegevoegd; de rij zonder deze drie is nog
-    // steeds een bruikbare log.
-    const extras = {
-      effective_grade: log.effectiveGrade,
-      input_medium:    log.inputMedium,
-      think_ms:        log.thinkMs,
-    };
-
-    const insert = (payload: typeof row & Partial<typeof extras>) =>
-      withRetry(() => supabase.from('review_logs').insert(payload));
-
-    let res = await insert({ ...row, ...extras });
-
-    // Staan ze nog niet op de database, dan is een kalere log beter dan geen.
-    if (res.error
-      && needsColumnFallback(res.error, 'effective_grade', 'input_medium', 'think_ms')) {
-      res = await insert(row);
-    }
-    if (res.error) console.error('Review log opslaan mislukt:', res.error.message);
-  }, []);
+    queuePendingReviewLog(uid, pending);
+    await sendReviewLog(uid, pending);
+  }, [sendReviewLog]);
 
   /**
    * Zorg dat we de werkelijke user_stats-rij kennen voordat we hem overschrijven.
