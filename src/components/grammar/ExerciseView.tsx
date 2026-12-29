@@ -95,7 +95,7 @@ export default function ExerciseView({
   const judge = (input: string) => {
     if (result) return;
     setResult({
-      ...(input.trim() ? check(input, exercise.accept) : { verdict: 'wrong' as const, closest: answerText }),
+      ...(input.trim() ? check(input, exercise.accept, kind === 'gap' ? exercise.prompt.split('___')[1] : undefined) : { verdict: 'wrong' as const, closest: answerText }),
       text: input, ms: Date.now() - started.current,
     });
   };

@@ -156,5 +156,8 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Een open plek per verschil, met wat je zei, waar het om gaat en de Nederlandse zin
 - [x] Dezelfde regel in een nieuwe zin, gemaakt door de analyse in Aiuto
 - [x] Geen oefening van een zin die je alleen kunt raden, en geen inzicht van een zin die niet te lezen is
-- [ ] Bestaande lessen in Aiuto opnieuw laten analyseren
+- [x] Bestaande lessen in Aiuto opnieuw laten analyseren
+- [x] "Ad", "ed" en "fra" goedrekenen waar ze net zo goed zijn als "a", "e" en "tra"
+- [x] Je fout uit het citaat halen als de analyse hem al verbeterd had
+- [x] Bij woordkeuze de eerste letter geven, want daar past vaak meer dan één woord
 - [ ] Na twee lessen nakijken of de nieuwe zinnen kloppen: goed Italiaans, één antwoord mogelijk, en past de uitleg er ook bij

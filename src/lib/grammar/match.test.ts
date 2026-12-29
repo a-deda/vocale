@@ -46,6 +46,28 @@ describe('de nakijker', () => {
     expect(check(given, [wanted]).verdict).toBe('wrong');
   });
 
+  it.each([
+    ['ad', 'a', ' amare il freddo.', 'correct'],
+    ['a', 'ad', ' amare il freddo.', 'correct'],
+    ['ed', 'e', ' Elena.', 'correct'],
+    ['fra', 'tra', ' un mese.', 'correct'],
+    ['ad', 'a', ' Roma domani.', 'wrong'],
+    ['ed', 'e', ' Marta.', 'wrong'],
+    ['di', 'a', ' amare il freddo.', 'wrong'],
+  ])('rekent %s voor %s bij "___%s" als %s', (given, wanted, after, verdict) => {
+    expect(check(given, [wanted], after).verdict).toBe(verdict);
+  });
+
+  it('laat op de open plek staan wat jij schreef als dat ook goed is', () => {
+    expect(check('ad', ['a'], ' amare il freddo.').closest).toBe('ad');
+  });
+
+  it('valt ook in een hele zin niet over ad en fra', () => {
+    expect(check('comincio ad amare il freddo', ['Comincio a amare il freddo.'])).toEqual({ verdict: 'correct', closest: 'Comincio a amare il freddo.' });
+    expect(check('Torno fra un mese', ['Torno tra un mese.']).verdict).toBe('correct');
+    expect(check('Vado ad Roma', ['Vado a Roma.']).verdict).toBe('wrong');
+  });
+
   it('rekent een leeg antwoord fout', () => {
     expect(check('   ', ['sia'])).toEqual({ verdict: 'wrong', closest: 'sia' });
   });
