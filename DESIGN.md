@@ -285,7 +285,7 @@ De woordenlijn als gesloten achthoek in Arancio, met vierentwintig haltes: gevul
 De tussenhalte in een rit. Bovenaan op het lijnbord wat het stuk opleverde, met de rit als spoor: een stip per stuk, de tram waar je bent. Eronder de naam van het volgende stuk en hoe lang het duurt. "Rijd door" is de volle knop, "Stap uit" de stille. Geen aftelling en geen aansporing.
 
 ### Quick card
-Eén woord, één veld. Er is geen knop om na te kijken als het goed is: het volgende woord staat er meteen, en het vorige blijft klein onder het veld staan met de juiste accenten. Vanaf vijf achter elkaar staat de reeks erbij. Bij een misser ligt het antwoord in Fout-tint open en typ je het over. Het invoerveld blijft al die tijd hetzelfde element, anders klapt op een telefoon het toetsenbord dicht.
+Eén woord, één veld. Er is geen knop om na te kijken als het goed is: het volgende woord staat er meteen, en het vorige blijft klein onder het veld staan met de juiste accenten. Vanaf vijf achter elkaar staat de reeks erbij. Bij een misser ligt het antwoord in Fout-tint open; je leest het en rijdt met Enter of "Verder" door. Overtypen hoeft niet: het woord komt later in de rit terug, en dan uit je hoofd. Er loopt geen klok, want lezen kost de een meer tijd dan de ander. Het invoerveld blijft al die tijd hetzelfde element met de focus, ook als het uit beeld is, anders klapt op een telefoon het toetsenbord dicht.
 
 ### Sentence board
 Een zin op het lijnbord, met een dikke streep op de open plek die zich vult terwijl je typt. Het Nederlandse woord waar het om gaat, staat als Ink-blokje in de vertaling. Een tweede open plek is gestippeld en komt daarna aan de beurt. Na het nakijken is het weer een gewone zin.

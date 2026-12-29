@@ -691,15 +691,42 @@ describe('Study – een rit met tussenhaltes', () => {
       expect(sessions()[0]).toMatchObject({ wordsStudied: 2, correct: 1 });
     });
 
-    it('laat je een gemist woord overtypen en vraagt het later nog eens', () => {
+    it('toont bij een misser het antwoord zonder dat je iets overtypt, en vraagt het later nog eens', () => {
       renderStudy();
+      const input = field();
       fireEvent.click(screen.getByText('Ik weet het niet'));
       expect(screen.getByText('Nog niet, dit is het')).toBeInTheDocument();
       expect(screen.getByText('la soglia')).toBeInTheDocument();
+      expect(screen.getByText('de drempel')).toBeInTheDocument();
+      // Typen doet hier niets; het veld blijft wel bestaan, voor het toetsenbord.
       type('la soglia');
+      expect(screen.getByText('Nog niet, dit is het')).toBeInTheDocument();
+      expect(field()).toBe(input);
+      act(() => { vi.advanceTimersByTime(700); });
+      fireEvent.click(screen.getByText('Verder'));
       expect(screen.getByText('de spijt')).toBeInTheDocument();
+      expect(field()).toBe(input);
       type('il rimpianto');
       expect(screen.getByText('de drempel')).toBeInTheDocument();
+      type('la soglia');
+      expect(sessions()[0]).toMatchObject({ wordsStudied: 2, correct: 1 });
+    });
+
+    it('slaat het antwoord niet over als je dubbel tikt', () => {
+      renderStudy();
+      fireEvent.click(screen.getByText('Ik weet het niet'));
+      fireEvent.click(screen.getByText('Verder'));
+      expect(screen.getByText('Nog niet, dit is het')).toBeInTheDocument();
+    });
+
+    it('haalt een fout woord weg dat het toetsenbord voor het volgende plakt', () => {
+      renderStudy();
+      type('mangiare');
+      fireEvent.click(screen.getByText('Nakijken'));
+      act(() => { vi.advanceTimersByTime(700); });
+      fireEvent.click(screen.getByText('Verder'));
+      type('mangiarei');
+      expect(field().value).toBe('i');
     });
 
     it('ziet een Enter vlak na het wisselen niet als "ik weet het niet"', () => {

@@ -144,3 +144,6 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [ ] Snelrit op een echte telefoon proberen: springt het toetsenbord nergens dicht, blijft er niets van het vorige woord staan
 - [ ] Na een week kijken hoe vaak er na de eerste tussenhalte wordt doorgereden. Zelden: dan is het eerste stuk te lang of het tweede te saai
 - [ ] Na drie weken kijken of woorden uit de snelrit even goed blijven hangen als woorden in een zin. Zo niet: minder in de snelrit
+- [x] Bij een misser in de snelrit het antwoord tonen in plaats van laten overtypen
+- [x] Antwoorden zonder verbinding bewaren en later versturen, net als de planning
+- [ ] Een stuk bewaren als de telefoon de app op de achtergrond afsluit: de antwoorden zijn dan veilig, de sessie zelf nog niet
