@@ -147,3 +147,14 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Bij een misser in de snelrit het antwoord tonen in plaats van laten overtypen
 - [x] Antwoorden zonder verbinding bewaren en later versturen, net als de planning
 - [ ] Een stuk bewaren als de telefoon de app op de achtergrond afsluit: de antwoorden zijn dan veilig, de sessie zelf nog niet
+
+---
+
+## 13. Lesfouten als heldere oefening
+
+- [x] Haperingen, stopwoordjes en afgebroken starts uit wat je in een les zei, op elk scherm en in elke oefening
+- [x] Een open plek per verschil, met wat je zei, waar het om gaat en de Nederlandse zin
+- [x] Dezelfde regel in een nieuwe zin, gemaakt door de analyse in Aiuto
+- [x] Geen oefening van een zin die je alleen kunt raden, en geen inzicht van een zin die niet te lezen is
+- [ ] Bestaande lessen in Aiuto opnieuw laten analyseren
+- [ ] Na twee lessen nakijken of de nieuwe zinnen kloppen: goed Italiaans, één antwoord mogelijk, en past de uitleg er ook bij

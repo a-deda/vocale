@@ -10,6 +10,7 @@ import { BackHeader, Label, Notice, Screen, TextAction } from '@/components/voca
 import { supabase } from '@/integrations/supabase/client';
 import { dateShort, dayKeyOf } from '@/lib/dates';
 import { GRADE, retrievabilityToday, startingState } from '@/lib/fsrs';
+import { isClear } from '@/lib/grammar/lessons';
 import { mentions } from '@/lib/ring/judge';
 import { plain, render, variantCount, wordsIn } from '@/lib/ring/sentence';
 import { ringStop } from '@/lib/ring/stops';
@@ -70,7 +71,7 @@ export default function WordPage() {
     .slice(0, SAMPLES), [sentences, word]);
 
   const mistakes = useMemo(() => (word ? lessons.flatMap(l => l.errors
-    .filter(e => mentions(e.correct, word.original))
+    .filter(e => isClear(e) && mentions(e.correct, word.original))
     .map(e => ({ ...e, lesson: l.id, date: l.date }))) : []).slice(0, ERRORS), [lessons, word]);
 
   if (!word) {

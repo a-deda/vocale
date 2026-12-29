@@ -1,8 +1,11 @@
 import { dateShort, dayKeyOf } from '@/lib/dates';
 import { construction as constructionInfo, isConstructionId } from './constructions';
 import type { ConstructionId } from './constructions';
+import { diffParts, recognisable } from './diff';
+import type { Part } from './diff';
 import { hash } from './dsl';
 import { normalize } from './match';
+import { sentenceCase, tidySpeech } from './tidy';
 import type { Exercise, ExerciseSource } from './types';
 import { isPlayable, literal } from './validate';
 
@@ -12,16 +15,31 @@ import { isPlayable, literal } from './validate';
  * Vocale leest ze alleen. De analyse is JSON die door een taalmodel is gevuld,
  * dus elk veld wordt hier nagekeken voordat de rest van de app erop bouwt: een
  * les met een vreemd veld mag het scherm niet omver trekken.
+ *
+ * Alles wat jij zei gaat hier ook door tidySpeech. Wat de schermen en de
+ * oefeningen te zien krijgen, is dus nooit het letterlijke transcript.
  */
+
+/** Een nieuwe zin waarin dezelfde regel terugkomt. */
+export interface LessonDrill {
+  /** Met ___ op de open plek. */
+  sentence: string;
+  answer: string;
+  hint: string;
+  nl: string;
+}
 
 export interface LessonError {
   /** Inhoudssleutel: opnieuw analyseren geeft in aiuto nieuwe rij-ids. */
   key: string;
   said: string;
   correct: string;
+  /** Wat je wilde zeggen. Ontbreekt bij lessen van voor de vernieuwde analyse. */
+  nl?: string;
   explanation: string;
   category: string;
   construction: ConstructionId | null;
+  drill?: LessonDrill;
 }
 
 export interface LessonAvoided {
@@ -29,6 +47,7 @@ export interface LessonAvoided {
   construction: ConstructionId;
   moment: string;
   couldSay: string;
+  nl?: string;
 }
 
 export interface LessonWord {
@@ -68,6 +87,22 @@ const BY_CATEGORY: Record<string, ConstructionId> = {
   congiuntivo: 'congiuntivo_presente',
 };
 
+/** De analyse twijfelde zelf of je dit wel zei. Dan is het geen fout van jou. */
+const MISHEARD = /transcri\w*fout|verkeerd (uitgeschreven|verstaan|gehoord)/i;
+
+/** Opgeschoond, of niets als er na het opschonen nog een half afgebroken zin staat. */
+function readable(v: unknown): string {
+  const clean = tidySpeech(text(v));
+  return /\.{2,}/.test(clean) ? '' : clean;
+}
+
+function parseDrill(v: unknown): LessonDrill | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const d = v as Record<string, unknown>;
+  const drill = { sentence: text(d.sentence).replace(/_{2,}/g, '___'), answer: text(d.answer), hint: text(d.hint), nl: text(d.nl) };
+  return drill.sentence && drill.answer && drill.nl ? drill : undefined;
+}
+
 export function parseLesson(row: Record<string, unknown>): Lesson | null {
   const analysis = row.analysis as Record<string, unknown> | null;
   const started = text(row.started_at);
@@ -75,25 +110,31 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
 
   const errors = list(analysis.errors)
     .map((e): LessonError => {
-      const said = text(e.said);
+      const heard = text(e.said);
       const correct = text(e.correct);
       const category = text(e.category);
       return {
-        key: hash(`${normalize(said)}|${normalize(correct)}`),
-        said, correct, category,
+        // Over wat er in de les staat, niet over wat wij ervan maken: zo blijft
+        // de voortgang staan als het opschonen beter wordt.
+        key: hash(`${normalize(heard)}|${normalize(correct)}`),
+        said: tidySpeech(heard, correct), correct: sentenceCase(correct), category,
+        nl: text(e.nl) || undefined,
         explanation: text(e.explanation),
         construction: isConstructionId(e.construction) ? e.construction : BY_CATEGORY[category] ?? null,
+        drill: parseDrill(e.drill),
       };
     })
-    .filter(e => e.said && e.correct && normalize(e.said) !== normalize(e.correct));
+    // Verschilden ze alleen in een hapering, dan was er geen fout.
+    .filter(e => e.said && e.correct && normalize(e.said) !== normalize(e.correct) && !MISHEARD.test(e.explanation));
 
   const avoided = list(analysis.avoided)
     .filter(a => isConstructionId(a.construction) && text(a.could_say))
     .map((a): LessonAvoided => ({
       key: hash(`${a.construction}|${normalize(text(a.could_say))}`),
       construction: a.construction as ConstructionId,
-      moment: text(a.moment),
-      couldSay: text(a.could_say),
+      moment: readable(a.moment),
+      couldSay: sentenceCase(text(a.could_say)),
+      nl: text(a.nl) || undefined,
     }));
 
   return {
@@ -106,7 +147,7 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
     avoided,
     usedWell: list(analysis.used_well)
       .filter(u => isConstructionId(u.construction))
-      .map(u => ({ construction: u.construction as ConstructionId, example: text(u.example) })),
+      .map(u => ({ construction: u.construction as ConstructionId, example: readable(u.example) })),
     words: list(analysis.words)
       .map((w): LessonWord => ({
         it: text(w.it), nl: text(w.nl), pos: text(w.pos) || null,
@@ -117,6 +158,15 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
       .map(f => ({ title: text(f.title), how: text(f.how), example: text(f.example_it) }))
       .filter(f => f.title),
   };
+}
+
+/**
+ * Kun je aan deze fout zien wat er mis was? Bij een les van voor de vernieuwde
+ * analyse staat er soms nog gestamel, of een heel andere zin als verbetering.
+ * Zo'n fout telt mee voor wat je moet oefenen, maar om te laten zien is hij niets.
+ */
+export function isClear(e: LessonError): boolean {
+  return !!e.nl || (!/\.{2,}/.test(e.said) && recognisable(diffParts(e.said, e.correct)));
 }
 
 // ─── SIGNALEN ────────────────────────────────────────────────────────────────
@@ -140,87 +190,113 @@ export function lessonSignals(lessons: Lesson[]): Signal[] {
 
 // ─── OEFENINGEN UIT FOUTEN ───────────────────────────────────────────────────
 
-interface Diff {
-  before: string[];
-  wrong: string[];
-  right: string[];
-  after: string[];
-}
-
-/** Het stuk waar twee zinnen uiteenlopen, met wat ze voor en na delen. */
-export function diffWords(said: string, correct: string): Diff {
-  const a = said.split(/\s+/);
-  const b = correct.split(/\s+/);
-  let head = 0;
-  while (head < a.length && head < b.length && normalize(a[head]) === normalize(b[head])) head++;
-  let tail = 0;
-  while (
-    tail < a.length - head && tail < b.length - head
-    && normalize(a[a.length - 1 - tail]) === normalize(b[b.length - 1 - tail])
-  ) tail++;
-  return {
-    before: b.slice(0, head),
-    wrong: a.slice(head, a.length - tail),
-    right: b.slice(head, b.length - tail),
-    after: b.slice(b.length - tail),
-  };
-}
-
 /** Langer dan dit is op een telefoon geen zin meer om over te typen. */
 const MAX_TYPED_WORDS = 12;
 
-interface Mistake {
+/** Een open plek groter dan dit is geen invuloefening meer. */
+const MAX_GAP_WORDS = 3;
+
+/** Waar het om ging, zoals het in een aanwijzing past: "let op het lidwoord". */
+const ABOUT: Record<string, string> = {
+  lidwoord: 'het lidwoord',
+  'geslacht/getal': 'geslacht en getal',
+  werkwoordsvorm: 'de werkwoordsvorm',
+  tijd: 'de tijd',
+  congiuntivo: 'de congiuntivo',
+  voorzetsel: 'het voorzetsel',
+  pronomen: 'het voornaamwoord',
+  woordkeuze: 'de woordkeuze',
+  woordvolgorde: 'de woordvolgorde',
+};
+
+export interface Mistake {
   key: string;
   said: string;
   correct: string;
+  nl?: string;
   explanation: string;
+  category?: string;
   construction: ConstructionId | null;
+  drill?: LessonDrill;
+}
+
+const unpunctuated = (words: string[]) => words.join(' ').replace(/[.,!?;:]+$/, '');
+
+/** De goede zin met een open plek, voor elk stukje dat jij anders zei. */
+function gapsIn(parts: Part[], about: string | null): Pick<Exercise, 'prompt' | 'hint' | 'answer'>[] {
+  if (!recognisable(parts)) return [];
+  return parts.flatMap((part, at) => {
+    if (part.same || part.right.length === 0 || part.right.length > MAX_GAP_WORDS) return [];
+    const answer = unpunctuated(part.right);
+    const punctuation = part.right.join(' ').slice(answer.length);
+    const heard = part.wrong.length > 0 ? `je zei ‘${unpunctuated(part.wrong)}’` : 'hier ontbrak iets';
+    return [{
+      prompt: parts.flatMap((p, i) => (i === at ? [`___${punctuation}`] : p.right)).join(' '),
+      hint: about ? `${heard}, let op ${about}` : heard,
+      answer,
+    }];
+  });
 }
 
 /**
- * Van één fout maximaal twee oefeningen: het foute stukje invullen in de goede
- * zin, en de hele zin verbeteren. Hetzelfde zinnetje, twee keer iets anders
- * gevraagd, want herkennen wat er mis was is nog niet het zelf goed zeggen.
+ * Van één fout hooguit twee oefeningen, en elke vraag heeft één antwoord.
+ *
+ * Eerst het foute stukje in je eigen zin, met erbij wat je zei en wat je wilde
+ * zeggen. Dan dezelfde regel in een nieuwe zin, want je eigen zin nog eens goed
+ * overtypen bewijst alleen dat je hem herkent. Is er geen nieuwe zin, dan
+ * verbeter je de hele zin, en staat erbij wat er niet klopt.
+ *
+ * Een zin die er na het opschonen nog steeds heel anders uitziet dan de goede,
+ * is niet te verbeteren zonder te raden. Die vragen we vanuit het Nederlands, en
+ * zonder Nederlands helemaal niet.
  */
 export function exercisesFromMistake(m: Mistake, source: ExerciseSource, origin: string): Exercise[] {
   const said = literal(m.said);
   const correct = literal(m.correct);
+  const nl = m.nl && literal(m.nl);
+  const parts = diffParts(said, correct);
+  const about = ABOUT[m.category ?? ''] ?? (m.construction ? constructionInfo(m.construction).label.toLowerCase() : null);
   const base = { construction: m.construction, source, why: m.explanation || undefined, origin };
-  const out: Exercise[] = [];
 
-  const d = diffWords(said, correct);
-  const rest = d.before.length + d.after.length;
-  if (d.right.length >= 1 && d.right.length <= 3 && rest >= 2) {
-    const answer = d.right.join(' ').replace(/[.,!?;:]+$/, '');
-    const punctuation = d.right.join(' ').slice(answer.length);
-    out.push({
-      ...base,
-      id: `l_${m.key}_g`,
-      kind: 'gap',
-      prompt: [...d.before, `___${punctuation}`, ...d.after].join(' '),
-      hint: d.wrong.length ? `je zei: ${d.wrong.join(' ').replace(/[.,!?;:]+$/, '')}` : 'hier ontbrak iets',
-      nl: undefined,
-      answer,
-      accept: [answer],
-    });
-  }
+  const [first, second] = gapsIn(parts, about)
+    .map((g, i): Exercise => ({ ...base, ...g, id: `l_${m.key}_${i === 0 ? 'g' : 'h'}`, kind: 'gap', nl, accept: [g.answer] }))
+    .filter(isPlayable);
 
-  if (correct.split(' ').length <= MAX_TYPED_WORDS) {
-    out.push({
-      ...base,
-      id: `l_${m.key}_t`,
-      kind: 'transform',
-      prompt: said,
-      hint: 'Zo zei je het. Verbeter de zin',
-      answer: correct,
-      accept: [correct],
-    });
-  }
-  return out.filter(isPlayable);
+  const whole = (): Exercise | null => {
+    if (correct.split(' ').length > MAX_TYPED_WORDS) return null;
+    if (!first && nl) {
+      return {
+        ...base, id: `l_${m.key}_v`, kind: 'translate', prompt: nl,
+        hint: about ? `Let op ${about}` : undefined, answer: correct, accept: [correct],
+      };
+    }
+    const oneThing = recognisable(parts) && parts.filter(p => !p.same).length === 1;
+    // Een zelf ingevoerde fout komt altijd terug: daar koos je zelf voor.
+    if (!oneThing && (first || source !== 'own')) return null;
+    return {
+      ...base, id: `l_${m.key}_t`, kind: 'transform', prompt: said, nl,
+      hint: !oneThing ? 'Dit kan beter' : about ? `Eén ding klopt niet: ${about}` : 'Eén ding klopt niet',
+      answer: correct, accept: [correct],
+    };
+  };
+
+  const fresh: Exercise | null = m.drill ? {
+    ...base, id: `l_${m.key}_d`, kind: 'gap', origin: 'Nieuwe zin bij een lesfout',
+    prompt: literal(m.drill.sentence), hint: literal(m.drill.hint) || undefined, nl: m.drill.nl,
+    answer: literal(m.drill.answer), accept: [literal(m.drill.answer)],
+  } : null;
+
+  const own = first ?? whole();
+  const next = fresh && isPlayable(fresh) ? fresh : second ?? (first ? whole() : null);
+  return [own, next].filter((e): e is Exercise => !!e && isPlayable(e));
 }
 
-/** Een ontweken moment: je bouwt de zin die je had kunnen zeggen. */
+/**
+ * Een ontweken moment: je bouwt de zin die je had kunnen zeggen. Zonder
+ * vertaling weet je niet wélke zin, dus dan is het geen oefening.
+ */
 function exercisesFromAvoided(a: LessonAvoided, origin: string): Exercise[] {
+  if (!a.nl) return [];
   const answer = literal(a.couldSay).replace(/[.!?;:,"«»“”]+/g, ' ').replace(/\s+/g, ' ').trim();
   const label = constructionInfo(a.construction).label.toLowerCase();
   const exercise: Exercise = {
@@ -228,11 +304,11 @@ function exercisesFromAvoided(a: LessonAvoided, origin: string): Exercise[] {
     construction: a.construction,
     source: 'lesson',
     kind: 'order',
-    prompt: a.moment ? `Je zei: ${literal(a.moment)}` : 'Hier koos je een eenvoudigere vorm.',
-    hint: `Leg de zin met ${label}`,
+    prompt: literal(a.nl),
+    hint: `Met ${label}`,
     answer,
     accept: [answer],
-    why: `Hier had ${label} gepast. Zo klinkt het een stuk vloeiender.`,
+    why: `In je les koos je hier een omweg. Met ${label} zeg je het in één keer.`,
     origin,
   };
   return isPlayable(exercise) ? [exercise] : [];
@@ -264,7 +340,13 @@ export function exercisesFor(exercises: Exercise[], key: string): Exercise[] {
   return exercises.filter(e => e.id.startsWith(`l_${key}_`));
 }
 
+/** De fout of het moment waar een oefening uit komt: de id zonder de letter van de vraagvorm. */
+export const rootOf = (e: Exercise): string => e.id.replace(/_[a-z]$/, '');
+
+/** Een nieuwe zin met de regel van een lesfout, niet de zin uit de les zelf. */
+export const isDrill = (e: Exercise): boolean => /^l_.*_d$/.test(e.id);
+
 /** Van één fout komen vaak twee oefeningen. Dit telt de zinnen, niet de oefeningen. */
 export function sentenceCount(exercises: Exercise[]): number {
-  return new Set(exercises.map(e => e.id.replace(/_[a-z]$/, ''))).size;
+  return new Set(exercises.map(rootOf)).size;
 }
