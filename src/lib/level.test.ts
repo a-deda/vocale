@@ -33,6 +33,19 @@ describe('het niveau van je grammatica', () => {
     expect(of([...answers('A2', 0), ...answers('B1', b1)])).toEqual({ step: 'A1', more: false });
   });
 
+  it('noemt geen niveau dat je zelf niet gemeten hebt', () => {
+    const b1 = topicsAt('B1'), b2 = topicsAt('B2');
+    // B2 missen zegt niet dat je B1 beheerst; er half in zitten ook niet.
+    expect(of(answers('B2', 1))).toBeNull();
+    expect(of([...answers('B2', 1), log('futuro', true), log('gerundio', false)])).toBeNull();
+    expect(of(answers('B2', Math.ceil(b2 * 0.5)))).toBeNull();
+    expect(of(answers('B1', 0))).toBeNull();
+    expect(of([...answers('B1', 0), ...answers('B2', b2)])).toBeNull();
+    // Haal je een niveau wel, dan is een gat eronder geen bewijs tegen je.
+    expect(of(answers('B1', b1))).toEqual({ step: 'B1', more: true });
+    expect(of([...answers('B1', b1), ...answers('B2', 0)])).toEqual({ step: 'B1', more: false });
+  });
+
   it('telt alleen wat iets bewijst', () => {
     const [id] = topics('A2');
     const asked = (logs: GrammarLog[]) => levelRows(logs, TODAY)[0].asked;

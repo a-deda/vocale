@@ -40,6 +40,10 @@ export default function Level() {
   const latest = lessons.find(l => l.level);
   const detail = latest?.level;
   const measured = rows.some(r => r.asked > 0);
+  // Bovenaan telt het midden van je laatste lessen, hieronder staat alleen de laatste.
+  const spokenNote = latest && detail && (
+    `Uit je les van ${dateShort(latest.date)}${detail.overall === spoken ? '.' : `: die les ${detail.overall}, over je laatste lessen samen ${spoken}.`}`
+  );
 
   return (
     <Screen wide>
@@ -70,7 +74,7 @@ export default function Level() {
           </Link>
         </section>
 
-        <StatBlock label="Spreken" note={latest ? `Uit je les van ${dateShort(latest.date)}.` : undefined}>
+        <StatBlock label="Spreken" note={spokenNote}>
           {detail
             ? (
               <>
@@ -109,6 +113,7 @@ export default function Level() {
                     </p>
                   </div>
                 ))}
+                {!grammar && <p className="text-ink-weak">Dit is nog te weinig voor een niveau. De meting hierboven stelt bij elk onderwerp één vraag en vult de gaten.</p>}
                 {grammar?.more && <p className="text-ink-weak">Dit is een ondergrens: hoger is nog niet gemeten{grammar.step === 'B2' ? ', en boven B2 heeft deze app geen vragen' : ''}.</p>}
               </div>
             )
