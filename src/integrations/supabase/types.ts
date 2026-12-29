@@ -235,6 +235,7 @@ export type Database = {
           started_at: string
           status: string
           topic: string | null
+          transcript: string | null
           user_id: string
         }
         Insert: {
@@ -244,6 +245,7 @@ export type Database = {
           started_at?: string
           status?: string
           topic?: string | null
+          transcript?: string | null
           user_id?: string
         }
         Update: {
@@ -253,6 +255,7 @@ export type Database = {
           started_at?: string
           status?: string
           topic?: string | null
+          transcript?: string | null
           user_id?: string
         }
         Relationships: []

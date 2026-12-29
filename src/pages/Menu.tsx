@@ -10,7 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { AiState } from '@/lib/ai';
 import { WEEKDAYS_NL, WEEKDAYS_NL_SHORT } from '@/lib/dates';
 import { buildCalendar, downloadCalendar } from '@/lib/reminder';
-import { wordMinutes } from '@/lib/route';
+import { minutesFor } from '@/lib/ring/legs';
 import { useBack } from '@/lib/use-back';
 import { cn } from '@/lib/utils';
 
@@ -86,10 +86,10 @@ export default function Menu() {
         )}
 
         <section>
-          <Label>Woorden per halte</Label>
-          <p className="mt-0.5 text-sm text-ink-weak">{stats.dailyGoal} woorden is ongeveer {wordMinutes(stats.dailyGoal)} minuten.</p>
+          <Label>Woorden per rit</Label>
+          <p className="mt-0.5 text-sm text-ink-weak">{stats.dailyGoal} woorden in zinnen is ongeveer {minutesFor('zinnen', stats.dailyGoal)} minuten. De snelrit en grammatica komen daar nog achteraan; na elk stuk kun je stoppen.</p>
           <Choice
-            label="Woorden per halte" className="mt-3" value={stats.dailyGoal}
+            label="Woorden per rit" className="mt-3" value={stats.dailyGoal}
             options={SESSION_SIZES.map(n => ({ value: n, label: n }))}
             onChange={dailyGoal => void updateStats({ dailyGoal })}
           />

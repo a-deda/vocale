@@ -39,10 +39,9 @@ export function grammarFromSentences(rows: SentenceRow[], rng: () => number = Ma
   });
 }
 
-/** Voor de weekles: zinnen van de haltes waar je deze week was, weer op volgorde. */
-export function weekWagons(rows: SentenceRow[], stops: string[], count: number, rng: () => number = Math.random): Exercise[] {
-  const wanted = new Set(stops);
-  const pool = rows.filter(r => r.theme && wanted.has(r.theme));
+/** Voor de weekles: zinnen met woorden die je deze week oefende, weer op volgorde. */
+export function weekWagons(rows: SentenceRow[], wordIds: ReadonlySet<string>, count: number, rng: () => number = Math.random): Exercise[] {
+  const pool = rows.filter(r => r.wordIds.some(id => wordIds.has(id)));
   const out: Exercise[] = [];
   while (pool.length > 0 && out.length < count) {
     const [row] = pool.splice(Math.floor(rng() * pool.length), 1);

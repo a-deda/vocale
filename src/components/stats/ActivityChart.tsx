@@ -11,15 +11,18 @@ const niceCeil = (n: number) => {
 };
 
 /**
- * Hoeveel je per dag of per week deed. Woorden onderop, grammatica erboven, met
+ * Hoeveel je per dag of per week deed, in minuten of in aantallen. Woorden
+ * onderop, grammatica erboven, met
  * het gemiddelde als stippellijn. Aanraken of aanwijzen leest een staaf voor.
  */
-export default function ActivityChart({ bars, unit }: { bars: Bar[]; unit: 'dag' | 'week' }) {
+export default function ActivityChart({ bars, unit, measure }: { bars: Bar[]; unit: 'dag' | 'week'; measure: 'minuten' | 'aantal' }) {
   const [picked, setPicked] = useState<number | null>(null);
   const shownIndex = picked ?? bars.length - 1;
   const bar = bars[shownIndex];
 
-  const total = (b: Bar) => b.words + b.grammar;
+  const parts = (b: Bar): [number, number] => (measure === 'minuten' ? [b.wordMinutes, b.grammarMinutes] : [b.words, b.grammar]);
+  const total = (b: Bar) => { const [words, grammar] = parts(b); return words + grammar; };
+  const suffix = measure === 'minuten' ? ' min' : '';
   const top = niceCeil(Math.max(...bars.map(total), 1));
   // De lopende dag of week is nog niet af en zou het gemiddelde drukken.
   const past = bars.filter(b => !b.current);
@@ -36,7 +39,7 @@ export default function ActivityChart({ bars, unit }: { bars: Bar[]; unit: 'dag'
       <div className="mb-3 min-h-[52px]" aria-live="polite">
         <p className="sign text-xl first-letter:uppercase">{bar.title}</p>
         <p className="tabular text-sm text-ink-weak">
-          {total(bar) === 0 ? 'niets geoefend' : `${bar.words} woorden, ${bar.grammar} oefeningen, ${bar.minutes} min`}
+          {bar.words + bar.grammar === 0 ? 'niets geoefend' : `${bar.words} woorden, ${bar.grammar} oefeningen, ${bar.minutes} min`}
         </p>
       </div>
 
@@ -51,20 +54,23 @@ export default function ActivityChart({ bars, unit }: { bars: Bar[]; unit: 'dag'
         )}
         <div
           role="img"
-          aria-label={`Per ${unit}: gemiddeld ${average}. Alle cijfers staan in de tabel eronder.`}
+          aria-label={`Per ${unit}: gemiddeld ${average}${suffix}. Alle cijfers staan in de tabel eronder.`}
           className="absolute inset-y-0 left-0 right-8 flex touch-pan-y items-end border-b border-ink-weak"
           onPointerMove={pick} onPointerDown={pick} onPointerLeave={e => { if (e.pointerType === 'mouse') setPicked(null); }}
         >
-          {bars.map((b, i) => (
+          {bars.map((b, i) => {
+            const [words, grammar] = parts(b);
+            return (
             <span key={b.key} className={cn('flex h-full flex-1 flex-col items-center justify-end gap-[2px] px-[1px]', i === shownIndex && picked !== null && 'bg-ink/5')}>
-              {b.grammar > 0 && (
-                <span className="block w-full max-w-[24px] rounded-t-[4px] bg-blu" style={{ height: `${(b.grammar / top) * 100}%` }} />
+              {grammar > 0 && (
+                <span className="block w-full max-w-[24px] rounded-t-[4px] bg-blu" style={{ height: `${(grammar / top) * 100}%` }} />
               )}
-              {b.words > 0 && (
-                <span className={cn('block w-full max-w-[24px] bg-arancio', b.grammar === 0 && 'rounded-t-[4px]')} style={{ height: `${(b.words / top) * 100}%` }} />
+              {words > 0 && (
+                <span className={cn('block w-full max-w-[24px] bg-arancio', grammar === 0 && 'rounded-t-[4px]')} style={{ height: `${(words / top) * 100}%` }} />
               )}
             </span>
-          ))}
+            );
+          })}
         </div>
       </div>
       <div className="mr-8 mt-1.5 flex" aria-hidden>
@@ -77,7 +83,7 @@ export default function ActivityChart({ bars, unit }: { bars: Bar[]; unit: 'dag'
         <Legend items={[{ label: 'woorden', className: 'bg-arancio' }, { label: 'grammatica', className: 'bg-blu' }]} />
         {average > 0 && (
           <span className="flex items-center gap-1.5 text-sm text-ink-weak">
-            <span className="w-4 border-t-[1.5px] border-dashed border-ink" aria-hidden />gemiddeld {average}
+            <span className="w-4 border-t-[1.5px] border-dashed border-ink" aria-hidden />gemiddeld {average}{suffix}
           </span>
         )}
       </div>

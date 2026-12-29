@@ -11,10 +11,10 @@ import { cn } from '@/lib/utils';
 
 /**
  * Het einde van elke les, woorden of grammatica. Het kaartje wordt afgestempeld,
- * je ziet wat het opleverde, en de volgende halte ligt klaar.
+ * je ziet wat het opleverde, en daarna ben je klaar of rijd je door.
  */
 export default function LessonReport({
-  line, title, sub, facts, children, extra, restFirst = false,
+  line, title, sub, facts, children, extra, ride = false,
 }: {
   line: LineStyle;
   title: string;
@@ -23,13 +23,12 @@ export default function LessonReport({
   children?: React.ReactNode;
   /** Een tweede knop, bijvoorbeeld nog een ronde. */
   extra?: React.ReactNode;
-  /** Na een half uur weekles is stoppen het gewone vervolg, niet nog een halte. */
-  restFirst?: boolean;
+  /** Dit was de rit van vandaag, of iets waarna stoppen het gewone vervolg is. */
+  ride?: boolean;
 }) {
   const navigate = useNavigate();
   const { sessions, stats } = useStore();
   const { today, streak, weeks, route } = useGrammar();
-  const next = route.stops.find(s => s.state === 'next');
 
   return (
     <main className="min-h-dvh">
@@ -59,16 +58,11 @@ export default function LessonReport({
         )}
 
         <div className="mt-4 grid gap-2.5">
-          {next ? (
-            <>
-              {restFirst && <Button onClick={() => navigate('/')}>Terug naar vandaag</Button>}
-              <Button variant={restFirst ? 'quiet' : 'primary'} onClick={() => navigate(next.to)}>
-                Volgende halte: {next.title} <ArrowRight className="h-5 w-5 flex-none" strokeWidth={2.6} aria-hidden />
-              </Button>
-              {!restFirst && <Button variant="quiet" onClick={() => navigate('/')}>Terug naar vandaag</Button>}
-            </>
-          ) : (
-            <Button onClick={() => navigate('/')}>Terug naar vandaag</Button>
+          <Button onClick={() => navigate('/')}>Terug naar vandaag</Button>
+          {!ride && !route.rode && (
+            <Button variant="quiet" onClick={() => navigate('/studeren')}>
+              De rit van vandaag <ArrowRight className="h-5 w-5 flex-none" strokeWidth={2.6} aria-hidden />
+            </Button>
           )}
           {extra}
         </div>

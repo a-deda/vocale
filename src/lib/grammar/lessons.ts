@@ -4,6 +4,8 @@ import type { ConstructionId } from './constructions';
 import { diffParts, recognisable } from './diff';
 import type { Part } from './diff';
 import { hash } from './dsl';
+import { parseSpoken } from '@/lib/level';
+import type { SpokenLevel } from '@/lib/level';
 import { normalize, plainText } from './match';
 import { sentenceCase, tidySpeech } from './tidy';
 import type { Exercise, ExerciseSource } from './types';
@@ -77,6 +79,8 @@ export interface Lesson {
   usedWell: { construction: ConstructionId; example: string }[];
   words: LessonWord[];
   focus: LessonFocus[];
+  /** Op welk niveau je in deze les sprak; ontbreekt bij lessen van voor de inschatting. */
+  level?: SpokenLevel | null;
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -172,6 +176,7 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
     focus: list(analysis.focus)
       .map(f => ({ title: text(f.title), how: text(f.how), example: text(f.example_it) }))
       .filter(f => f.title),
+    level: parseSpoken(analysis.level),
   };
 }
 
@@ -368,6 +373,9 @@ export function exercisesFor(exercises: Exercise[], key: string): Exercise[] {
 
 /** De fout of het moment waar een oefening uit komt: de id zonder de letter van de vraagvorm. */
 export const rootOf = (e: Exercise): string => e.id.replace(/_[a-z]$/, '');
+
+/** De sleutel van de fout, zoals hij ook in de les staat. */
+export const keyOf = (e: Exercise): string => rootOf(e).replace(/^l_/, '');
 
 /** Een nieuwe zin met de regel van een lesfout, niet de zin uit de les zelf. */
 export const isDrill = (e: Exercise): boolean => /^l_.*_d$/.test(e.id);

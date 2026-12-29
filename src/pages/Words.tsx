@@ -3,34 +3,35 @@ import { ArrowRight, ChevronRight, Plus, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGrammar } from '@/components/GrammarProvider';
 import { useStore } from '@/components/StoreProvider';
-import { stopCount } from '@/components/ring/lap-text';
-import RingFrame from '@/components/ring/RingFrame';
-import StopList from '@/components/ring/StopList';
+import ThemeRing from '@/components/ring/ThemeRing';
+import LineBadge from '@/components/tram/LineBadge';
+import { SNELRIT, STRUIKEL } from '@/components/tram/lines';
+import type { LineStyle } from '@/components/tram/lines';
 import { FIELD } from '@/components/vocale/Input';
-import { Button, Card, Label, Notice, Screen, ScreenHeader } from '@/components/vocale/Primitives';
+import { Button, Label, Notice, Screen, ScreenHeader } from '@/components/vocale/Primitives';
 import WordList from '@/components/vocale/WordList';
-import { ringStop } from '@/lib/ring/stops';
+import { shareKnown } from '@/lib/ring/themes';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 30;
-const BEGIN = 'sign mt-4 flex min-h-[52px] items-center justify-center gap-2 rounded-sign bg-ink px-5 text-[17px] text-sheet transition-colors duration-150 hover:bg-ink/90';
 
-/** Je woorden: de ring, twee andere manieren om te oefenen, en alles op halte. Zoeken gaat door alles heen. */
+/** Je woorden: hoe elk thema ervoor staat, en los oefenen. Zoeken gaat door alles heen. */
 export default function Words() {
   const navigate = useNavigate();
   const { words, loading } = useStore();
-  const { lap, stops, known, quickCount, stumbles } = useGrammar();
+  const { themes, known, quickCount, stumbles } = useGrammar();
 
   const [query, setQuery]               = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [picked, setPicked]             = useState<string | null>(null);
 
   const needle = query.trim().toLowerCase();
   const found = useMemo(() => words
-    // Zonder zoekwoord alleen wat nog geen halte heeft; de rest vind je op zijn halte.
+    // Zonder zoekwoord alleen wat nog geen thema heeft; de rest vind je bij zijn thema.
     .filter(w => (needle
       ? w.original.toLowerCase().includes(needle) || w.translation.toLowerCase().includes(needle)
-      : !stops.some(s => s.key === w.category)))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [words, stops, needle]);
+      : !themes.some(t => t.key === w.category)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [words, themes, needle]);
   const visible = found.slice(0, visibleCount);
 
   if (loading) {
@@ -56,7 +57,7 @@ export default function Words() {
     );
   }
 
-  const next = lap && ringStop(lap.next);
+  const chosen = themes.find(t => t.key === picked);
   const list = (
     <>
       <WordList className="mt-3" words={visible} />
@@ -95,32 +96,29 @@ export default function Words() {
         </div>
 
         <div className={cn('grid gap-3 lg:sticky lg:top-10 lg:col-start-1 lg:row-span-2 lg:row-start-1', needle && 'max-lg:hidden')}>
-          {lap && next ? (
-            <section aria-label="De ringlijn" className="rounded-sign bg-sheet p-1.5">
-              <RingFrame stops={stops.map(s => s.key)} lap={lap}>
-                <div className="text-center">
-                  <p className="text-sm font-semibold text-ink-weak">Ronde {lap.number}, {stopCount(lap).toLowerCase()}</p>
-                  {lap.closed
-                    ? <h2 className="sign mt-1 text-2xl leading-tight">De ring is rond</h2>
-                    : <h2 lang="it" className="sign mt-1 text-3xl leading-tight">{next.name}</h2>}
-                  <p className="mt-1 text-ink-weak">{lap.closed ? 'Morgen begint een nieuwe ronde.' : next.nl}</p>
-                  <Link to="/studeren" className={BEGIN}>
-                    {lap.closed ? 'Toch door' : lap.today.length > 0 ? 'Nog een halte' : 'Begin'} <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden />
-                  </Link>
-                </div>
-              </RingFrame>
+          {themes.length > 0 && (
+            <section aria-label="Je woordenschat per thema" className="rounded-sign bg-sheet p-4 sm:p-5">
+              <ThemeRing
+                parts={themes.map(t => ({ key: t.key, share: shareKnown(t) }))}
+                total={known.count ? known.known / known.count : 0}
+                picked={picked} onPick={key => setPicked(k => (k === key ? null : key))}
+                className="mx-auto w-full max-w-[300px]"
+              />
+              <p className="mt-3 flex min-h-[44px] items-center justify-center text-center text-ink-weak" aria-live="polite">
+                {chosen
+                  ? (
+                    <Link to={`/thema/${chosen.key}`} className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-ink underline underline-offset-4">
+                      <span><span lang="it">{chosen.name}</span>, {Math.round(chosen.known)} van {chosen.count}</span> <ChevronRight className="h-4 w-4" strokeWidth={2.4} aria-hidden />
+                    </Link>
+                  )
+                  : 'Elk vak is een thema. Hoe voller, hoe meer je ervan kent.'}
+              </p>
             </section>
-          ) : (
-            <Card>
-              <Label>Je woorden</Label>
-              <p className="mt-1 text-ink-weak">Zodra je woorden een halte hebben, ligt hier de ringlijn. Oefenen kan nu al.</p>
-              <Link to="/studeren" className={BEGIN}>Begin <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden /></Link>
-            </Card>
           )}
           <nav aria-label="Anders oefenen" className="divide-y divide-hair rounded-sign bg-sheet">
-            <Way to="/snelrit" name="Snelrit" about={quickCount > 0 ? 'Losse woorden van alle haltes, in hoog tempo' : 'Niets dat vandaag moet, vooruit oefenen kan'} />
+            <Way to="/snelrit" line={SNELRIT} name="Snelrit" about={quickCount > 0 ? 'Losse woorden uit alle thema\'s, in hoog tempo' : 'Niets dat vandaag moet, vooruit oefenen kan'} />
             {stumbles.length > 0 && (
-              <Way to="/struikelwoorden" name="Struikelwoorden" about={`${stumbles.length} ${stumbles.length === 1 ? 'woord dat' : 'woorden die'} vaak misging${stumbles.length === 1 ? '' : 'en'}`} />
+              <Way to="/struikelwoorden" line={STRUIKEL} name="Struikelwoorden" about={`${stumbles.length} ${stumbles.length === 1 ? 'woord dat' : 'woorden die'} vaak misging${stumbles.length === 1 ? '' : 'en'}`} />
             )}
           </nav>
         </div>
@@ -135,18 +133,35 @@ export default function Words() {
             </section>
           ) : (
             <>
-              {lap && (
-                <section aria-label="Haltes">
-                  <StopList stops={stops} lap={lap} />
+              {themes.length > 0 && (
+                <section aria-label="Thema's">
+                  <ul className="divide-y divide-hair rounded-sign bg-sheet">
+                    {themes.map(t => (
+                      <li key={t.key}>
+                        <Link to={`/thema/${t.key}`} className={cn('flex min-h-[64px] items-center gap-4 px-4 py-2.5 transition-colors duration-150 hover:bg-press/60', picked === t.key && 'bg-press/60')}>
+                          <span className="min-w-0 flex-1">
+                            <span lang="it" className="sign block text-lg leading-snug">{t.name}</span>
+                            <span className="block text-sm leading-snug text-ink-weak">{t.nl}</span>
+                          </span>
+                          <span className="w-[92px] flex-none">
+                            <span className="tabular block text-right text-sm leading-tight text-ink-weak"><b className="text-base text-ink">{Math.round(t.known)}</b> van {t.count}</span>
+                            <span className="mt-1 block h-2 overflow-hidden rounded-[4px] bg-press" aria-hidden>
+                              <span className="block h-full rounded-r-[4px] bg-arancio" style={{ width: `${shareKnown(t) * 100}%` }} />
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                   <p className="mt-3 text-sm text-ink-weak">
-                    Rechts staat hoeveel woorden van die halte je nu naar schatting kent.
+                    Rechts staat hoeveel woorden van dat thema je nu naar schatting kent.
                   </p>
                 </section>
               )}
               {found.length > 0 && (
-                <section className={lap ? 'mt-8' : undefined}>
-                  <Label>{lap ? 'Nog zonder halte' : 'Alle woorden'}</Label>
-                  {lap && <p className="mt-1 text-sm text-ink-weak">Nieuwe woorden krijgen één keer per week een halte. Oefenen kan al.</p>}
+                <section className={themes.length > 0 ? 'mt-8' : undefined}>
+                  <Label>{themes.length > 0 ? 'Nog zonder thema' : 'Alle woorden'}</Label>
+                  {themes.length > 0 && <p className="mt-1 text-sm text-ink-weak">Nieuwe woorden krijgen één keer per week een thema. Oefenen kan al.</p>}
                   {list}
                 </section>
               )}
@@ -158,10 +173,11 @@ export default function Words() {
   );
 }
 
-/** Een andere manier om te oefenen dan de ring. */
-function Way({ to, name, about }: { to: string; name: string; about: string }) {
+/** Los oefenen, buiten de rit van vandaag om. */
+function Way({ to, line, name, about }: { to: string; line: LineStyle; name: string; about: string }) {
   return (
     <Link to={to} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-press/60">
+      <LineBadge line={line} />
       <span className="min-w-0 flex-1">
         <span className="sign block text-lg leading-snug">{name}</span>
         <span className="block text-sm leading-snug text-ink-weak">{about}</span>

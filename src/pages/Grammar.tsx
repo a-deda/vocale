@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGrammar } from '@/components/GrammarProvider';
+import WeekLesson from '@/components/grammar/WeekLesson';
 import LineBadge from '@/components/tram/LineBadge';
 import { grammarLine, lineOfConstruction } from '@/components/tram/lines';
 import NetMap, { StationMark } from '@/components/tram/NetMap';
@@ -18,7 +19,7 @@ const LEGEND: [Progress, string][] = [
 
 /** De netkaart: twintig constructies op vijf lijnen, en welke nu het meest oplevert. */
 export default function Grammar() {
-  const { states, today, ranking, ready, lap, stops } = useGrammar();
+  const { states, today, ranking, ready } = useGrammar();
   const progress = Object.fromEntries(
     CONSTRUCTIONS.map(c => [c.id, progressOf(states[c.id], today)]),
   ) as Record<ConstructionId, Progress>;
@@ -34,7 +35,7 @@ export default function Grammar() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
         <div className="grid gap-6 lg:sticky lg:top-10">
           <div className="rounded-sign bg-sheet p-3 sm:p-5">
-            <NetMap states={progress} ring={lap && { stops: stops.map(s => s.key), lap }} />
+            <NetMap states={progress} />
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-sm text-ink-weak">
               {LEGEND.map(([state, label]) => (
                 <li key={state} className="flex items-center gap-1.5">
@@ -42,12 +43,9 @@ export default function Grammar() {
                 </li>
               ))}
             </ul>
-            {lap && (
-              <p className="mt-2 px-1 text-sm text-ink-weak">
-                De oranje ring eromheen zijn <Link to="/woorden" className="font-semibold text-ink underline underline-offset-4">je woorden</Link>.
-              </p>
-            )}
           </div>
+
+          {ready && <WeekLesson />}
 
           {ready && (
             <section>

@@ -30,10 +30,12 @@ const H = vi.hoisted(() => {
     fsrsStates: {} as Record<string, Record<string, unknown>>,
     queue: [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }] as
       { cardId: string; mode: string; dueDate: string | null; stage?: unknown }[],
-    shunting: [] as unknown[],
+    between: [] as unknown[],
+    after: [] as unknown[],
     /** Meer stukken achter elkaar; anders is de rit één stuk van `queue`. */
-    legs: null as { form: string; cards: unknown[]; shunting: unknown[] }[] | null,
-    ring: { lap: null, stops: [] } as { lap: unknown; stops: unknown[] },
+    legs: null as { form: string; cards: unknown[]; between: unknown[]; after: unknown[]; topic?: unknown }[] | null,
+    addLog: vi.fn((_log: Record<string, unknown>) => undefined),
+    reviewed: vi.fn((_id: string, _share: number) => undefined),
     retire: vi.fn((_id: string) => Promise.resolve(true)),
     updateWord: vi.fn(() => Promise.resolve()),
     upsertFsrsState: vi.fn((_id: string, _mode: string, _state: unknown) => Promise.resolve()),
@@ -70,9 +72,11 @@ vi.mock('@/components/GrammarProvider', () => ({
     today: '2026-06-15',
     streak: { days: 1, doneToday: true, covering: 0 },
     weeks: { weeks: 0, longest: 0, doneThisWeek: false },
-    route: { stops: [], finished: true },
-    sentences: [], sentenceState: 'ready', retire: H.state.retire, ai: 'off',
-    boarding: () => [], stumbles: [], stumblesReady: true, ...H.state.ring,
+    route: { rode: true, topic: { id: 'futuro', done: false, waits: false }, terminus: {} },
+    sentences: [], sentenceState: 'ready', retire: H.state.retire, ai: 'off', ready: true,
+    stumbles: [], stumblesReady: true, freshLeft: 5, heard: new Set(), lessonSteers: false, pointsNow: () => [],
+    practised: ['futuro'], logs: [], lessonItems: [], aiItems: [],
+    addLog: H.state.addLog, reviewed: H.state.reviewed, topUp: () => undefined,
   }),
 }));
 
@@ -81,12 +85,17 @@ vi.mock('@/components/GrammarProvider', () => ({
 // omgevingsvariabelen.
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
+// De bank komt anders pas na een tel binnen.
+vi.mock('@/lib/grammar/use-bank', () => ({
+  useBank: () => ({ BANK: { futuro: { theory: { when: 'Voor later.', how: 'Zo werkt het.', forms: [], traps: [], examples: [] } } }, BANK_EXERCISES: [] }),
+}));
+
 // Maak de rit deterministisch; de rest (nakijken, plannen) blijft echt.
 vi.mock('@/lib/ring/legs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ring/legs')>();
   return {
     ...actual,
-    planRide: () => H.state.legs ?? [{ form: 'zinnen', cards: H.state.queue, shunting: H.state.shunting }],
+    planRide: () => H.state.legs ?? [{ form: 'zinnen', cards: H.state.queue, between: H.state.between, after: H.state.after }],
   };
 });
 
@@ -103,9 +112,11 @@ beforeEach(() => {
   H.state.words = [H.makeWord()];
   H.state.fsrsStates = {};
   H.state.queue = [{ cardId: 'w1', mode: 'typed_nl_it', dueDate: null }];
-  H.state.shunting = [];
+  H.state.between = [];
+  H.state.after = [];
   H.state.legs = null;
-  H.state.ring = { lap: null, stops: [] };
+  H.state.addLog.mockClear();
+  H.state.reviewed.mockClear();
   H.state.retire.mockClear();
   H.state.updateWord.mockClear();
   H.state.upsertFsrsState.mockClear();
@@ -130,7 +141,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
     expect(screen.getByText('Woord aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
-    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rit gereden')).not.toBeInTheDocument();
   });
 
   it('"Toch goed rekenen" rekent het antwoord goed en gaat door (zonder het woord te wijzigen)', () => {
@@ -141,7 +152,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('Toch goed rekenen'));
 
     // Sessie afgerond met 1 goed woord; het woord zelf is niet aangepast
-    expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
     expect(H.state.updateWord).not.toHaveBeenCalledWith('w1', expect.objectContaining({ original: expect.anything() }));
     expect(H.state.addSession).toHaveBeenCalledTimes(1);
     const session = H.state.addSession.mock.calls[0][0];
@@ -194,7 +205,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     fireEvent.click(screen.getByText('Verder'));
 
     // Niet afgerond: hetzelfde woord komt terug om opnieuw te oefenen
-    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rit gereden')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText(IT_INPUT)).toBeInTheDocument();
   });
 
@@ -211,7 +222,7 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
     expect(screen.getByText('Toch goed rekenen')).toBeInTheDocument();
     expect(screen.getByText('Woord aanpassen')).toBeInTheDocument();
     expect(screen.getByText('Verder')).toBeInTheDocument();
-    expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rit gereden')).not.toBeInTheDocument();
   });
 
   it('meerkeuze: "Toch goed rekenen" telt het woord goed en gaat verder', () => {
@@ -260,10 +271,10 @@ describe('Study – foute antwoorden worden niet overgeslagen', () => {
       // Correct: geen verdict-tekst, alleen de flits — en geen correctie-pauze
       expect(screen.queryByText('Nog niet')).not.toBeInTheDocument();
       expect(screen.queryByText('Verder')).not.toBeInTheDocument();
-      expect(screen.queryByText('Halte gehaald')).not.toBeInTheDocument();
+      expect(screen.queryByText('Rit gereden')).not.toBeInTheDocument();
 
       act(() => { vi.advanceTimersByTime(1000); });
-      expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
+      expect(screen.getByText('Rit gereden')).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -508,7 +519,7 @@ describe('Study – woorden in een zin', () => {
     expect(screen.getByText('bussa')).toBeInTheDocument();
     type('porta');
     flush();
-    expect(screen.getByText('Halte gehaald')).toBeInTheDocument();
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
     expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ wordsStudied: 2, correct: 2 });
   });
 
@@ -564,13 +575,9 @@ describe('Study – woorden in een zin', () => {
     expect(screen.getByText('kloppen')).toBeInTheDocument();
   });
 
-  it('bewaart bij welke halte de rit hoorde en laat daarna een zin rangeren', () => {
-    H.state.ring = {
-      stops: [{ key: 'casa', name: 'Casa', nl: '' }],
-      lap: { number: 1, visited: new Set(), size: 24, next: 'casa', today: [], closed: false, daysAway: null },
-    };
+  it('laat na de woorden een zin rangeren, en telt die niet mee', () => {
     H.state.queue = H.state.queue.slice(0, 1);
-    H.state.shunting = [{
+    H.state.after = [{
       id: 'w_z1', construction: null, kind: 'order', source: 'words',
       prompt: 'Er klopt iemand op de deur.', answer: 'Qualcuno bussa alla porta.', accept: ['Qualcuno bussa alla porta.'],
     }];
@@ -582,8 +589,9 @@ describe('Study – woorden in een zin', () => {
     for (const tile of ['qualcuno', 'bussa', 'alla', 'porta']) fireEvent.click(screen.getByRole('button', { name: tile }));
     fireEvent.click(screen.getByText('Nakijken'));
     fireEvent.click(screen.getByText('Verder'));
-    expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
-    expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ construction: 'casa', completed: true, wordsStudied: 1 });
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
+    expect(H.state.addSession.mock.calls[0][0]).toMatchObject({ construction: 'dag', completed: true, wordsStudied: 1 });
+    expect(H.state.addLog).not.toHaveBeenCalled();
   });
 });
 
@@ -599,13 +607,9 @@ describe('Study – een rit met tussenhaltes', () => {
     vi.useFakeTimers();
     localStorage.clear();
     H.state.words = WORDS.map(([id, original, translation]) => H.makeWord({ id, original, translation }));
-    H.state.ring = {
-      stops: [{ key: 'casa', name: 'Casa', nl: '' }],
-      lap: { number: 1, visited: new Set(), size: 24, next: 'casa', today: [], closed: false, daysAway: null },
-    };
     H.state.legs = [
-      { form: 'zinnen', cards: [loose('w1')], shunting: [] },
-      { form: 'snel', cards: [quick('w2'), quick('w3')], shunting: [] },
+      { form: 'zinnen', cards: [loose('w1')], between: [], after: [] },
+      { form: 'snel', cards: [quick('w2'), quick('w3')], between: [], after: [] },
     ];
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -623,16 +627,16 @@ describe('Study – een rit met tussenhaltes', () => {
     act(() => { vi.advanceTimersByTime(1100); });
   };
 
-  it('bewaart elk stuk apart, en alleen het eerste zet de ring een halte verder', () => {
+  it('bewaart elk stuk apart, en alleen het eerste telt als de rit van vandaag', () => {
     firstLeg();
     expect(screen.getByRole('heading', { name: 'Snelrit' })).toBeInTheDocument();
-    expect(sessions()).toEqual([expect.objectContaining({ construction: 'casa', completed: true, wordsStudied: 1, correct: 1 })]);
+    expect(sessions()).toEqual([expect.objectContaining({ construction: 'dag', completed: true, wordsStudied: 1, correct: 1 })]);
 
     fireEvent.click(screen.getByText('Rijd door'));
     type('la soglia');
     type('il rimpianto');
     expect(sessions()[1]).toMatchObject({ construction: null, completed: true, wordsStudied: 2, correct: 2 });
-    expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
     expect(screen.getByText('3 van 3 (100%)')).toBeInTheDocument();
   });
 
@@ -660,7 +664,7 @@ describe('Study – een rit met tussenhaltes', () => {
   });
 
   describe('de snelrit', () => {
-    beforeEach(() => { H.state.legs = [{ form: 'snel', cards: [quick('w2'), quick('w3')], shunting: [] }]; });
+    beforeEach(() => { H.state.legs = [{ form: 'snel', cards: [quick('w2'), quick('w3')], between: [], after: [] }]; });
 
     it('gaat door zodra het hele woord er staat, zonder knop en zonder leeg veld ertussen', () => {
       renderStudy();
@@ -743,7 +747,77 @@ describe('Study – een rit met tussenhaltes', () => {
       type('la sogliai');
       expect(field().value).toBe('i');
       type('il rimpianto');
-      expect(screen.getByText('Halte Casa gehaald')).toBeInTheDocument();
+      expect(screen.getByText('Rit gereden')).toBeInTheDocument();
     });
+  });
+});
+
+describe('Study – oefeningen tussen de woorden', () => {
+  const loose = (id: string) => ({ cardId: id, mode: 'typed_nl_it', dueDate: null });
+  const gap = (id: string, source: string, answer: string) => ({
+    id, construction: 'futuro', kind: 'gap', source, prompt: `Vraag ${id} ___.`, answer, accept: [answer],
+  });
+  const words = ['uno', 'due', 'tre'];
+  const field = () => screen.getByRole<HTMLInputElement>('textbox');
+  const answer = (value: string) => {
+    fireEvent.change(field(), { target: { value } });
+    fireEvent.click(screen.getByText('Nakijken'));
+    act(() => { vi.advanceTimersByTime(1100); });
+    const next = screen.queryByText('Verder');
+    if (next) fireEvent.click(next);
+  };
+  const sessions = () => H.state.addSession.mock.calls.map(c => c[0] as Record<string, unknown>);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    H.state.words = words.map((original, i) => H.makeWord({ id: `w${i}`, original, translation: `getal ${i}` }));
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  it('begint met een woord, zet je lesfout ertussen en bewaart beide apart', () => {
+    H.state.legs = [{ form: 'zinnen', cards: ['w0', 'w1', 'w2'].map(loose), between: [gap('l_a', 'lesson', 'andrò')], after: [] }];
+    renderStudy();
+    expect(screen.getByText('getal 0')).toBeInTheDocument();
+    answer('uno');
+    expect(screen.queryByText('getal 1')).not.toBeInTheDocument();
+    answer('andrò');
+    expect(screen.getByText('getal 1')).toBeInTheDocument();
+    answer('due');
+    answer('tre');
+
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
+    expect(screen.getByText('Oefeningen meteen goed')).toBeInTheDocument();
+    expect(H.state.addLog.mock.calls.map(c => c[0])).toEqual([expect.objectContaining({ exerciseId: 'l_a', correct: true, attempt: 1 })]);
+    expect(sessions()).toEqual([
+      expect.objectContaining({ kind: 'words', construction: 'dag', wordsStudied: 3, completed: true }),
+      expect.objectContaining({ kind: 'lesson', construction: null, wordsStudied: 1, correct: 1 }),
+    ]);
+  });
+
+  it('vraagt een gemiste oefening aan het eind nog één keer, en telt de eerste poging', () => {
+    H.state.legs = [{ form: 'zinnen', cards: [loose('w0')], between: [gap('l_a', 'lesson', 'andrò')], after: [] }];
+    renderStudy();
+    answer('uno');
+    answer('vado');
+    answer('andrò');
+    expect(screen.getByText('Rit gereden')).toBeInTheDocument();
+    expect(H.state.addLog.mock.calls.map(c => [c[0].attempt, c[0].correct])).toEqual([[1, false], [2, true]]);
+    expect(sessions()[1]).toMatchObject({ kind: 'lesson', wordsStudied: 1, correct: 0 });
+  });
+
+  it('legt een nieuw onderwerp eerst uit, en plant het daarna', () => {
+    H.state.legs = [{
+      form: 'grammatica', cards: [], between: [], topic: { id: 'futuro', first: true },
+      after: ['a', 'b', 'c'].map(id => gap(id, 'bank', 'andrò')),
+    }];
+    renderStudy();
+    expect(screen.getByText('Zo werkt het.', { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Naar de oefeningen'));
+    answer('andrò');
+    answer('andrò');
+    answer('andrò');
+    expect(H.state.reviewed).toHaveBeenCalledWith('futuro', 1);
+    expect(sessions()).toEqual([expect.objectContaining({ kind: 'grammar', construction: 'futuro', wordsStudied: 3, completed: true })]);
   });
 });

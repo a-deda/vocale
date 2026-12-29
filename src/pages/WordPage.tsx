@@ -105,7 +105,7 @@ export default function WordPage() {
   const recall = state.stability === null ? null : retrievabilityToday(state, today) ?? 0;
   const stop = ringStop(word.category);
   const name = stripAnnotations(word.original);
-  const kind = [word.partOfSpeech, stop && <Link key="halte" to={`/halte/${stop.key}`} className="underline underline-offset-4">halte <span lang="it">{stop.name}</span></Link>].filter(Boolean);
+  const kind = [word.partOfSpeech, stop && <Link key="thema" to={`/thema/${stop.key}`} className="underline underline-offset-4">thema <span lang="it">{stop.name}</span></Link>].filter(Boolean);
 
   return (
     <Screen>

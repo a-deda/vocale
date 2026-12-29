@@ -4,11 +4,13 @@ import { useStore } from '@/components/StoreProvider';
 import Tram from '@/components/tram/Tram';
 import { PAROLE } from '@/components/tram/lines';
 import { Button, ItalianText, Label } from '@/components/vocale/Primitives';
-import { legMinutes, legWords } from '@/lib/ring/legs';
+import { construction } from '@/lib/grammar/constructions';
+import { legMinutes } from '@/lib/ring/legs';
 import type { Leg } from '@/lib/ring/legs';
 import { formatTranslationsClean, stripAnnotations } from '@/lib/translation-utils';
 import { cn } from '@/lib/utils';
 import { LEG_TEXT } from './leg-text';
+import { doneText } from './SessionEnd';
 import type { SessionTally } from './SessionEnd';
 
 const MISSED_SHOWN = 4;
@@ -37,7 +39,7 @@ export default function Station({ legs, leg, tally, ride, onRideOn, onGetOff }: 
   }, []);
 
   const next = legs[leg + 1];
-  const minutes = legMinutes({ form: next.form, size: legWords(next) });
+  const minutes = legMinutes(next);
   const missed = tally.missed.flatMap(id => words.find(w => w.id === id) ?? []);
 
   return (
@@ -45,11 +47,13 @@ export default function Station({ legs, leg, tally, ride, onRideOn, onGetOff }: 
       <div className={cn(PAROLE.panel, 'screen-top px-4 pb-7 sm:px-6')}>
         <div className="mx-auto max-w-[680px] pt-5">
           <p className="text-sm font-semibold">Tussenhalte {leg + 1} van {legs.length - 1}</p>
-          <h1 className="sign mt-1 text-3xl leading-tight">{tally.firstTry} van de {tally.words} in één keer goed</h1>
+          <h1 className="sign mt-1 text-3xl leading-tight">
+            {tally.firstTry + tally.exercisesRight} van de {tally.words + tally.exercises} in één keer goed
+          </h1>
           <p className={cn('mt-1.5', PAROLE.soft)}>
             {leg === 0
               ? 'Bewaard. Dit telt al voor je reeks.'
-              : `Al ${ride.words} woorden in ${ride.minutes} ${ride.minutes === 1 ? 'minuut' : 'minuten'}. Alles is bewaard.`}
+              : `Al ${doneText(ride)} in ${ride.minutes} ${ride.minutes === 1 ? 'minuut' : 'minuten'}. Alles is bewaard.`}
           </p>
           <RideTrack legs={legs} done={leg + 1} />
         </div>
@@ -58,7 +62,9 @@ export default function Station({ legs, leg, tally, ride, onRideOn, onGetOff }: 
       <div className="mx-auto max-w-[728px] px-4 pb-[calc(32px+env(safe-area-inset-bottom))] pt-5 sm:px-6">
         <p className="text-sm text-ink-weak">Hierna, ongeveer {minutes} {minutes === 1 ? 'minuut' : 'minuten'}</p>
         <h2 className="sign mt-0.5 text-2xl">{LEG_TEXT[next.form].name}</h2>
-        <p className="mt-1 text-ink-weak">{LEG_TEXT[next.form].about}</p>
+        <p className="mt-1 text-ink-weak">
+          {next.topic ? <><span lang="it">{construction(next.topic.id).label}</span>. {construction(next.topic.id).nl}.</> : LEG_TEXT[next.form].about}
+        </p>
         <div className="mt-4 grid gap-2.5">
           <Button ref={goRef} onClick={onRideOn}>
             Rijd door <ArrowRight className="h-5 w-5 flex-none" strokeWidth={2.6} aria-hidden />

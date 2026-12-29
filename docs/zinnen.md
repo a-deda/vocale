@@ -1,4 +1,4 @@
-# Zinnen en haltes
+# Zinnen en thema's
 
 Woorden oefen je in Vocale in een zin. Die zinnen worden vooraf geschreven en staan in de tabel `sentences`. Tijdens een les wordt er niets gegenereerd, dus oefenen kost niets en werkt ook als de AI uit staat.
 
@@ -11,7 +11,7 @@ Zinnen en woordenlijst zijn persoonlijk en horen in de database, niet in deze ma
 | `it` | de Italiaanse zin, met haken |
 | `nl` | de vertaling, met dezelfde haken |
 | `word_ids` | de id's uit `words`, in de volgorde van de nummers |
-| `theme` | sleutel van de halte van het eerste woord |
+| `theme` | sleutel van het thema van het eerste woord |
 | `construction` | een van de twintig constructies, of leeg |
 | `hint`, `form` | alleen bij een constructie: het hele werkwoord met persoon, en het stuk zin dat openvalt |
 | `retired` | `true` als de zin in de app is weggehaald omdat hij niet klopt |
@@ -42,10 +42,10 @@ form  avessi
 7. **Neem andere woorden uit de lijst mee** als dat vanzelf gaat. Zo oefent één zin er meer.
 8. **Leestekens zijn recht**: `'` en geen krul.
 
-## Haltes
+## Thema's
 
-`words.category` bevat de sleutel van de halte, uit `src/lib/ring/stops.ts`. Een woord zonder halte is nieuw: het rijdt de eerstvolgende les los mee, tot het een halte en zinnen heeft.
+`words.category` bevat de sleutel van het thema, uit `src/lib/ring/stops.ts`. Een woord zonder thema doet gewoon mee in de rit van vandaag, maar los, tot het zinnen heeft. Woorden die je in Aiuto accepteert, krijgen daar meteen een thema en zinnen.
 
 ## Nieuwe woorden
 
-Vraag een sessie van Claude Code met toegang tot het Supabase-project om woorden zonder halte te verdelen en er zinnen bij te schrijven volgens dit bestand. Dat kan ook als geplande taak. Laat bestaande zinnen staan en verander geen voortgang.
+Vraag een sessie van Claude Code met toegang tot het Supabase-project om woorden zonder thema te verdelen en er zinnen bij te schrijven volgens dit bestand. Dat kan ook als geplande taak. Laat bestaande zinnen staan en verander geen voortgang.

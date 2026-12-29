@@ -10,43 +10,49 @@ import type { Sentence, SentenceRow } from './sentence';
 /**
  * Een rit samenstellen.
  *
- * De ring vervangt de achterstand. Een woord dat lang goed blijft, wacht tot de
- * tram weer bij zijn halte is; alleen wat eerder dreigt weg te zakken, stapt
- * onderweg over. Wie een maand weg was, krijgt daardoor een gewone rit en geen
- * berg. Aan de planning zelf verandert niets: FSRS rekent met de dagen die echt
- * verstreken zijn, dus later is nooit verloren.
+ * Er is één stapel. Wat FSRS vandaag wil zien, mag mee; de laatste les bepaalt
+ * alleen wie er vooraan staat. Is er meer dan er in een rit past, dan wacht de
+ * rest gewoon. FSRS rekent met de dagen die echt verstreken zijn, dus later is
+ * nooit verloren, en van een berg merk je onderweg niets.
  */
 
 export type States = Partial<Record<FsrsMode, FsrsState>>;
 type Rng = () => number;
 
-/** Hooguit dit deel van een rit komt van andere haltes. */
-export const TRANSFER_SHARE = 0.4;
-/** Zoveel nieuwe woorden per rit; meer onthoud je toch niet in één keer. */
+/** Zoveel nieuwe woorden per dag; meer onthoud je toch niet in één keer. */
 export const MAX_NEW = 5;
-/** Een halte is nooit leeg: dan komen de zwakste woorden van die halte langs. */
+/** Een rit is nooit leeg: dan komen de zwakste woorden langs, ook als het nog niet hoeft. */
 export const MIN_RIDE = 8;
+/** Zoveel woorden gaan er in het eerste stuk van de dagrit. */
+export const FIRST = 10;
+/** Daarvan zijn er hooguit zoveel nieuw: elk nieuw woord komt in hetzelfde stuk nog eens terug. */
+const FIRST_NEW = 3;
 const MIN_SHARE = 0.6;
+/** Zoveel telt het mee dat een woord in de les viel, uitgedrukt in kans dat je het nog weet. */
+const HEARD_BONUS = 0.15;
 /** Van de nieuwe woorden maakt de eerste helft kennis via luisteren. */
 const LISTEN_SHARE = 0.5;
 
 export interface RideWord extends QueueItem {
-  /** halte = hoort hier · overstap = van een andere halte · nieuw = nog nooit gezien */
-  why: 'halte' | 'overstap' | 'nieuw';
   /** De kans dat je het nu nog weet. */
   recall: number;
 }
 
-export interface RideInput {
+export interface PickInput {
   words: Word[];
   states: Record<string, States>;
   today: string;
+  /** Zoveel woorden krijgen een zin. */
   goal: number;
-  /** De sleutel van de halte; null als de woorden nog geen haltes hebben. */
-  stop: string | null;
-  /** Aantal haltes op de ring: zoveel ritten duurt het tot de tram hier terug is. */
-  lapSize: number;
+  /** Zoveel nieuwe woorden mogen er vandaag nog bij. */
+  fresh?: number;
+  /** Woorden die in de laatste les vielen. */
+  heard?: ReadonlySet<string>;
 }
+
+/** De dag van de laatste getypte beurt. */
+export const doneOn = (state: States, day: string): boolean =>
+  state.typed_nl_it?.lastReviewedAt?.split('T')[0] === day;
 
 export function shuffle<T>(items: T[], rng: Rng): T[] {
   const out = [...items];
@@ -57,57 +63,66 @@ export function shuffle<T>(items: T[], rng: Rng): T[] {
   return out;
 }
 
-/** Welke woorden er in deze rit zitten. Volledig bepaald door de invoer, zonder loting. */
-export function pickWords({ words, states, today, goal, stop, lapSize }: RideInput): RideWord[] {
-  /** Zonder haltes is er geen ronde om op te wachten; dan telt alleen vandaag. */
-  const back = stop === null ? today : addDays(today, lapSize);
-  const own: RideWord[] = [];
-  const passing: RideWord[] = [];
-  const rest: RideWord[] = [];
-  const fresh: { word: Word; here: boolean }[] = [];
+const weakest = (a: RideWord, b: RideWord) => a.recall - b.recall || a.cardId.localeCompare(b.cardId);
 
+/** Wie er vandaag aan de beurt is, wie nog kan wachten en wie nieuw is. Zonder loting. */
+function sortOut({ words, states, today, fresh = MAX_NEW, goal }: PickInput) {
+  const due: RideWord[] = [];
+  const later: RideWord[] = [];
+  const unseen: Word[] = [];
   for (const word of words) {
     const state = states[word.id] ?? {};
-    const due = wordDue(state, today);
-    const here = stop === null || word.category === stop;
-    if (due === null) {
-      // Een woord zonder halte is pas toegevoegd en rijdt meteen mee.
-      if (here || !word.category) fresh.push({ word, here });
-      continue;
-    }
-    const start = startingState(state, 'typed_nl_it');
-    const item: RideWord = {
-      cardId: word.id, mode: 'typed_nl_it', dueDate: due, why: here ? 'halte' : 'overstap',
-      recall: retrievabilityToday(start, today) ?? 0,
-    };
-    if (here) (due <= back ? own : rest).push(item);
-    else if (due <= today && (!word.category || (start.stability ?? 0) < lapSize)) passing.push(item);
+    const dueDate = wordDue(state, today);
+    if (dueDate === null) { unseen.push(word); continue; }
+    const recall = retrievabilityToday(startingState(state, 'typed_nl_it'), today) ?? 0;
+    (dueDate <= today && !doneOn(state, today) ? due : later).push({ cardId: word.id, mode: 'typed_nl_it', dueDate, recall });
   }
+  due.sort(weakest);
+  later.sort(weakest);
+  unseen.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  const chosen = unseen.slice(0, Math.max(0, Math.min(fresh, goal)));
+  const introduce = chosen.map((word, i): RideWord => ({
+    cardId: word.id, dueDate: null, recall: 0, mode: i < chosen.length * LISTEN_SHARE ? 'listen_type' : 'mc',
+  }));
+  return { due, later, introduce };
+}
 
-  own.sort((a, b) => a.recall - b.recall || a.cardId.localeCompare(b.cardId));
-  // Van de overstappers eerst wie nog te redden is. Wat al weg is, wordt van een
-  // paar dagen wachten niet slechter en komt bij zijn eigen halte aan de beurt.
-  passing.sort((a, b) => b.recall - a.recall || a.cardId.localeCompare(b.cardId));
-  rest.sort((a, b) => a.recall - b.recall || a.cardId.localeCompare(b.cardId));
-  fresh.sort((a, b) => Number(a.here) - Number(b.here) || b.word.createdAt.localeCompare(a.word.createdAt));
+/**
+ * De woorden van de dagrit die een zin krijgen, in twee porties. Het eerste stuk
+ * begint bij wat er in je laatste les viel; daarna gaat het zwakste voor, want
+ * dat haal je zonder zin niet meer op.
+ */
+export function pickDay(input: PickInput): { first: RideWord[]; more: RideWord[] } {
+  const { goal, heard = new Set<string>() } = input;
+  const { due, later, introduce } = sortOut(input);
+  const size = Math.min(goal, FIRST);
 
-  const introduce = fresh.slice(0, Math.min(MAX_NEW, goal));
-  const room = goal - introduce.length;
-  const seats = Math.min(passing.length, Math.floor(goal * TRANSFER_SHARE));
-  const mine = own.slice(0, Math.max(0, room - seats));
-  const guests = passing.slice(0, room - mine.length);
+  const opening = introduce.slice(0, FIRST_NEW);
+  const fromLesson = due.filter(w => heard.has(w.cardId)).slice(0, size - opening.length);
+  const taken = new Set(fromLesson.map(w => w.cardId));
+  const worth = (w: RideWord) => w.recall - (heard.has(w.cardId) ? HEARD_BONUS : 0);
+  const rest = due.filter(w => !taken.has(w.cardId)).sort((a, b) => worth(a) - worth(b) || weakest(a, b));
+  const pool = [...introduce.slice(FIRST_NEW), ...rest];
 
-  const picked: RideWord[] = [
-    ...mine,
-    ...guests,
-    ...introduce.map(({ word }, i): RideWord => ({
-      cardId: word.id, dueDate: null, why: 'nieuw', recall: 0,
-      mode: i < introduce.length * LISTEN_SHARE ? 'listen_type' : 'mc',
-    })),
-  ];
+  const missing = size - opening.length - fromLesson.length;
+  // De overige nieuwe woorden horen bij het tweede stuk, dus vullen we aan uit `rest`.
+  const first = [...opening, ...fromLesson, ...rest.slice(0, missing)];
+  const used = new Set(first.map(w => w.cardId));
+  const more = pool.filter(w => !used.has(w.cardId)).slice(0, goal - first.length);
+
+  const floor = Math.min(goal, MIN_RIDE);
+  if (first.length + more.length < floor) first.push(...later.slice(0, floor - first.length - more.length));
+  return { first, more };
+}
+
+/** De woorden van een rit over één ding: een thema, of wat er in de laatste les viel. */
+export function pickAmong(input: PickInput, belongs: (word: Word) => boolean): RideWord[] {
+  const { goal } = input;
+  const { due, later, introduce } = sortOut({ ...input, words: input.words.filter(belongs) });
+  const picked = [...introduce, ...due.slice(0, goal - introduce.length)];
   // Zit alles goed vast, dan wordt een rit korter, maar niet half leeg.
   const floor = Math.min(goal, Math.max(MIN_RIDE, Math.round(goal * MIN_SHARE)));
-  if (picked.length < floor) picked.push(...rest.slice(0, floor - picked.length));
+  if (picked.length < floor) picked.push(...later.slice(0, floor - picked.length));
   return picked;
 }
 
@@ -216,13 +231,13 @@ export function composeRide({
   const first = groups.indexOf([...groups].sort((a, b) => b.recall - a.recall)[0]);
   if (first > 0) groups.unshift(...groups.splice(first, 1));
 
-  // Nieuwe woorden vroeg in de rit: ze komen verderop nog een keer terug.
+  // Nieuwe woorden verspreid, en vroeg genoeg om verderop nog een keer terug te komen.
   const intros = picked.filter(p => p.mode !== 'typed_nl_it').map(p => {
     const sentence = bestFor(p.cardId);
     if (sentence) used.add(sentence.id);
     return { cards: [card(p, sentence ? { sentence, open: [p.cardId] } : undefined)], recall: 0 };
   });
-  intros.forEach((intro, i) => groups.splice(Math.min(groups.length, 1 + i * 2), 0, intro));
+  intros.forEach((intro, i) => groups.splice(Math.min(groups.length, 1 + i * 3), 0, intro));
 
   const cards = groups.flatMap(g => g.cards);
   const staged = groups.flatMap(g => (g.cards[0].stage && g.cards[0].mode === 'typed_nl_it' ? [g.cards[0].stage.sentence] : []));
@@ -248,7 +263,7 @@ export function wagons(sentence: Sentence): Exercise[] {
   }];
 }
 
-/** Zoveel woorden van deze halte staan op je netvlies: de som van alle kansen. */
+/** Zoveel woorden van dit thema staan op je netvlies: de som van alle kansen. */
 export interface StopTally {
   count: number;
   /** Naar schatting nu paraat. */

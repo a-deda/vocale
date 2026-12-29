@@ -2,7 +2,7 @@ import { addDays } from '@/lib/fsrs';
 import { weekStart } from '@/lib/dates';
 
 /**
- * Een agendabestand met twee herhalende afspraken: elke dag een halte, en één keer
+ * Een agendabestand met twee herhalende afspraken: elke dag een rit, en één keer
  * per week de weekles. Bewust geen pushmeldingen: die werken op iPhone alleen na
  * installatie en vragen een eigen server. Je agenda heb je al.
  */
@@ -33,7 +33,7 @@ export function buildCalendar({ today, time, deepDay, url }: {
 
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vocale//NL', 'CALSCALE:GREGORIAN',
-    ...event('dagelijks', today, 'Vocale: een halte Italiaans', 10, 'FREQ=DAILY'),
+    ...event('dagelijks', today, 'Vocale: een rit Italiaans', 10, 'FREQ=DAILY'),
     ...event('weekles', firstDeep, 'Vocale: weekles', 30, `FREQ=WEEKLY;BYDAY=${ICS_DAYS[deepDay]}`),
     'END:VCALENDAR', '',
   ].join('\r\n');

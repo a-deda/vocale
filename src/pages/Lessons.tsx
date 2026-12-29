@@ -31,9 +31,9 @@ export default function Lessons() {
                   {openSentences} {openSentences === 1 ? 'zin' : 'zinnen'} te oefenen
                 </h2>
               </div>
-              <p className={cn('mt-2.5', LEZIONE.soft)}>Een zin zit vast als je hem op twee verschillende dagen in één keer goed hebt.</p>
-              <Link to="/les/lezione" className="sign mt-4 flex min-h-[52px] items-center justify-center gap-2 rounded-sign bg-sheet px-5 text-[17px] text-ink transition-colors duration-150 hover:bg-sheet/90">
-                Oefen vijf minuten <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden />
+              <p className={cn('mt-2.5', LEZIONE.soft)}>Een zin zit vast als je hem op drie verschillende dagen in één keer goed hebt.</p>
+              <Link to="/laatste-les" className="sign mt-4 flex min-h-[52px] items-center justify-center gap-2 rounded-sign bg-sheet px-5 text-[17px] text-ink transition-colors duration-150 hover:bg-sheet/90">
+                Oefen je laatste les <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden />
               </Link>
             </section>
           )}

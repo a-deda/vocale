@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { StoreProvider, useStore } from "@/components/StoreProvider";
@@ -12,7 +12,8 @@ import Study from "./pages/Study";
 import Lesson from "./pages/Lesson";
 import Words from "./pages/Words";
 import WordPage from "./pages/WordPage";
-import RingStop from "./pages/RingStop";
+import Theme from "./pages/Theme";
+import Level from "./pages/Level";
 import Grammar from "./pages/Grammar";
 import Construction from "./pages/Construction";
 import Terminus from "./pages/Terminus";
@@ -34,6 +35,9 @@ function ScrollToTop() {
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
 }
+
+/** Oude adressen van een thema blijven werken. */
+const OldStop = () => <Navigate to={`/thema/${useParams().thema}`} replace />;
 
 /**
  * Zonder je voortgang geen schermen. Een reeks van nul en een lege woordenlijst
@@ -102,13 +106,15 @@ const App = () => {
               <Routes>
                 <Route path="/"                element={<Today />} />
                 {/* Een eigen sleutel per soort rit: anders neemt de ene de stand van de andere over. */}
-                <Route path="/studeren"        element={<Study key="ring" />} />
-                <Route path="/studeren/:halte" element={<Study key="ring" />} />
+                <Route path="/studeren"        element={<Study key="dag" />} />
+                <Route path="/studeren/:thema" element={<Study key="thema" kind="thema" />} />
+                <Route path="/laatste-les"     element={<Study key="les" kind="les" />} />
                 <Route path="/snelrit"         element={<Study key="snel" kind="snel" />} />
                 <Route path="/struikelwoorden" element={<Study key="struikel" kind="struikel" />} />
                 <Route path="/woord/:woord"    element={<WordPage />} />
                 <Route path="/woord/:woord/oefenen" element={<Study key="woord" kind="woord" />} />
-                <Route path="/halte/:halte"    element={<RingStop />} />
+                <Route path="/thema/:thema"    element={<Theme />} />
+                <Route path="/halte/:thema"    element={<OldStop />} />
                 <Route path="/les/:topic"      element={<Lesson />} />
                 <Route path="/capolinea"       element={<Terminus />} />
                 <Route path="/capolinea/les"   element={<Lesson deep />} />
@@ -120,6 +126,7 @@ const App = () => {
                 <Route path="/lessen/:lessonId"      element={<LessonDetail />} />
                 <Route path="/lessen/:lessonId/oefenen" element={<Lesson />} />
                 <Route path="/cijfers"         element={<Stats />} />
+                <Route path="/niveau"          element={<Level />} />
                 <Route path="/menu"            element={<Menu />} />
                 <Route path="/fsrs"            element={<FsrsParams />} />
                 <Route path="/profiel"         element={<Profile />} />

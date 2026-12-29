@@ -49,7 +49,7 @@ export default function Auth() {
         <div className="mx-auto w-full max-w-[420px] lg:mx-0">
           <Tram className="tram-in h-16 lg:h-28" />
           <p className="sign mt-5 text-[56px] leading-[0.9] tracking-[-0.05em] lg:text-[96px]">vocale</p>
-          <p className="mt-3 text-lg lg:text-xl">Elke dag een halte Italiaans.<br />Eén keer per week tot het eindpunt.</p>
+          <p className="mt-3 text-lg lg:text-xl">Elke dag een ritje Italiaans.<br />Eén keer per week tot het eindpunt.</p>
         </div>
       </header>
 

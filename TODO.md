@@ -161,3 +161,17 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Je fout uit het citaat halen als de analyse hem al verbeterd had
 - [x] Bij woordkeuze de eerste letter geven, want daar past vaak meer dan één woord
 - [ ] Na twee lessen nakijken of de nieuwe zinnen kloppen: goed Italiaans, één antwoord mogelijk, en past de uitleg er ook bij
+
+---
+
+## 14. Eén rit rond je les
+
+- [x] De ronde langs de haltes is weg; de rit van vandaag mengt woorden, lesfouten en grammatica
+- [x] Vandaag: één bord als knop, vier tegels, en een kaart die meewisselt
+- [x] Iconen in plaats van letters en cijfers in cirkels, op elk scherm
+- [x] Een lesfout zit vast na drie goede dagen in plaats van twee
+- [x] Cijfers: minuten, wat er vast werd, wat je na een pauze ophaalde, en spreken naast je docent
+- [x] Je niveau naar schatting, met een meting van twintig vragen
+- [ ] Na twee weken kijken of de snelrit de les en de grammatica niet verdringt
+- [ ] Na vier lessen kijken of de trend in spreken iets zegt, of vooral het onderwerp van het gesprek volgt
+- [ ] Na vier lessen het geschatte niveau naast het oordeel van de docent leggen

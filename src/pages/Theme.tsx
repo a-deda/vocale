@@ -15,51 +15,50 @@ import { cn } from '@/lib/utils';
 
 const SAMPLES = 3;
 
-/** Eén halte van de ring: haar woorden, een paar zinnen, en de rit ernaartoe. */
-export default function RingStopPage() {
+/** Eén thema: de woorden, een paar zinnen, en een rit met alleen dit thema. */
+export default function Theme() {
   const navigate = useNavigate();
-  const { halte } = useParams();
+  const { thema } = useParams();
   const { words, fsrsStates } = useStore();
-  const { stops, lap, sentences, today } = useGrammar();
+  const { themes, sentences, today } = useGrammar();
   const [round, setRound] = useState(0);
 
-  const info = ringStop(halte);
-  const tally = stops.find(s => s.key === halte);
+  const info = ringStop(thema);
+  const tally = themes.find(t => t.key === thema);
 
   // Wat het verst weg is staat bovenaan: dat is wat er als eerste langskomt.
   const rows = useMemo(() => words
-    .filter(w => w.category === halte)
+    .filter(w => w.category === thema)
     .map(word => {
       const start = startingState(fsrsStates[word.id] ?? {}, 'typed_nl_it');
       return { word, recall: start.stability === null ? -1 : retrievabilityToday(start, today) ?? 0 };
     })
     .sort((a, b) => a.recall - b.recall)
-    .map(r => r.word), [words, fsrsStates, halte, today]);
+    .map(r => r.word), [words, fsrsStates, thema, today]);
 
   const samples = useMemo(() => {
-    const pool = sentences.filter(s => s.theme === halte);
+    const pool = sentences.filter(s => s.theme === thema);
     const from = pool.length ? Math.floor(Math.random() * pool.length) : 0;
     return Array.from({ length: Math.min(SAMPLES, pool.length) }, (_, i) => pool[(from + i * 7) % pool.length])
       .filter((s, i, all) => all.indexOf(s) === i)
       .map(s => render(s, Math.floor(Math.random() * variantCount(s))));
     // `round` laat andere zinnen zien.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentences, halte, round]);
+  }, [sentences, thema, round]);
 
   const back = () => navigate('/woorden');
 
   if (!info || !tally) {
     return (
       <Screen>
-        <BackHeader onBack={back} title={info?.name ?? 'Halte'} label="Woorden" />
-        <Notice title="Deze halte heeft nog geen woorden">
-          Nieuwe woorden krijgen vanzelf een halte. Dat gebeurt één keer per week.
+        <BackHeader onBack={back} title={info?.name ?? 'Thema'} label="Woorden" />
+        <Notice title="Dit thema heeft nog geen woorden">
+          Nieuwe woorden krijgen vanzelf een thema. Dat gebeurt één keer per week.
         </Notice>
       </Screen>
     );
   }
 
-  const done = lap?.visited.has(info.key);
   return (
     <Screen>
       <BackHeader onBack={back} label="Woorden" />
@@ -78,7 +77,7 @@ export default function RingStopPage() {
           to={`/studeren/${info.key}`}
           className="sign mt-4 flex min-h-[52px] items-center justify-center gap-2 rounded-sign bg-ink px-5 text-[17px] text-sheet transition-colors duration-150 hover:bg-ink/90"
         >
-          {done ? 'Nog een keer' : 'Begin'} <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden />
+          Oefen dit thema <ArrowRight className="h-5 w-5" strokeWidth={2.6} aria-hidden />
         </Link>
       </section>
 

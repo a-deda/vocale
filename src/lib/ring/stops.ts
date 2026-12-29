@@ -1,5 +1,5 @@
 /**
- * De ringlijn: vierentwintig haltes, elk met zijn eigen soort woorden.
+ * De vierentwintig thema's, in de volgorde waarin ze op de ring staan.
  *
  * De sleutel staat in de database bij elk woord (`words.category`) en bij elke
  * rit (`study_sessions.construction`). Verander hem dus nooit; de namen op de
@@ -7,7 +7,7 @@
  */
 export interface RingStop {
   key: string;
-  /** Wat er op het haltebord staat. */
+  /** Wat er op het bord staat. */
   name: string;
   /** Waar de woorden over gaan. */
   nl: string;

@@ -2,16 +2,18 @@
 
 Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
 
-- **De ringlijn**: je woorden wonen op 24 haltes, elk met een eigen onderwerp. Per dag doe je één halte. Was je weg, dan staat de tram nog waar je uitstapte en is een les niet langer dan anders.
-- **Een rit met tussenhaltes**: stukken van een minuut of drie, elk in een andere vorm. Na elk stuk is alles bewaard en kies je: uitstappen of doorrijden, tot een minuut of vijftien. Het eerste stuk telt al voor je reeks.
-- **Snelrit**: losse woorden van alle haltes. Je typt het hele woord, en zodra het er staat komt vanzelf het volgende.
+- **De rit van vandaag**: één knop, en de app zoekt uit wat erin gaat. Woorden, lesfouten en één onderwerp uit de grammatica door elkaar, met je laatste les voorop. Was je weg, dan is een rit niet langer dan anders.
+- **Stukken met tussenhaltes**: een minuut of drie per stuk, elk in een andere vorm. Na elk stuk is alles bewaard en kies je: uitstappen of doorrijden, tot een minuut of vijftien. Het eerste stuk telt al voor je reeks.
+- **Of zelf kiezen**: de laatste les, één thema, één onderwerp of een van de twee hieronder.
+- **Snelrit**: losse woorden uit de hele lijst. Je typt het hele woord, en zodra het er staat komt vanzelf het volgende.
 - **Struikelwoorden**: wat op drie verschillende dagen misging, eerst los en dan in een zin, tot het naar schatting een maand blijft hangen.
 - **Woorden in zinnen**: je vult je eigen woorden in, in de vorm die daar past. Wat je mist, komt in dezelfde les los terug. De zinnen zijn vooraf geschreven, zie [docs/zinnen.md](docs/zinnen.md).
 - **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke tien dagen verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
 - **Elke week een weekles**: uitleg, vormen, zinnen bouwen, fouten vinden en zelf schrijven rond één constructie. Die heeft een eigen weekreeks.
 - **Twintig constructies**, van congiuntivo tot ci en ne, met uitleg en een vaste oefenbank. Wat je fout doet, komt eerder terug.
 - **Fouten uit je opgenomen lessen** (van [Aiuto](#7-lessen-uit-aiuto), of zelf ingevuld) worden oefeningen.
-- **Cijfers** over je reeks, aantallen per dag, tempo, in één keer goed, en wat er vastzit.
+- **Cijfers** over je reeks, minuten per dag, in één keer goed, wat er vastzit, en hoeveel jij in een les aan het woord was naast je docent.
+- **Je niveau** naar schatting, van A1 tot C2: uit het oordeel van Aiuto over je lessen en uit je eigen antwoorden op grammatica. Met een meting van twintig vragen als je het nu wilt weten.
 
 De vormtaal staat in [DESIGN.md](DESIGN.md), het waarom in [PRODUCT.md](PRODUCT.md).
 
@@ -77,11 +79,11 @@ Plak `supabase/migrations/20261224000000_add_grammar.sql` in de **SQL Editor** e
 
 Doe je dit niet, dan werkt de app wel, maar staat je grammaticavoortgang alleen op dat ene toestel. Het menu meldt dat. Draai je de migratie later, dan gaat wat er lokaal staat alsnog naar de database.
 
-### 3b. Zinnen en haltes toevoegen
+### 3b. Zinnen en thema's toevoegen
 
-Draai op dezelfde manier `supabase/migrations/20261228000000_add_sentences.sql`. Dat maakt de tabel `sentences`. De haltes staan in `words.category`, een kolom die er al was. Vullen doe je daarna, volgens [docs/zinnen.md](docs/zinnen.md).
+Draai op dezelfde manier `supabase/migrations/20261228000000_add_sentences.sql`. Dat maakt de tabel `sentences`. De thema's staan in `words.category`, een kolom die er al was. Vullen doe je daarna, volgens [docs/zinnen.md](docs/zinnen.md).
 
-Zonder zinnen oefen je woorden los. Zonder haltes is er geen ring en kiest de app de zwakste woorden uit de hele lijst.
+Zonder zinnen oefen je woorden los. Zonder thema's is er geen overzicht per thema; de rit van vandaag werkt gewoon.
 
 ### 3c. Grens op het aantal rijen per verzoek
 

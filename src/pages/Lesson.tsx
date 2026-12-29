@@ -12,16 +12,15 @@ import { CAPOLINEA, LEZIONE, lineName, lineOfConstruction, RIPASSO } from '@/com
 import type { LineStyle } from '@/components/tram/lines';
 import { BackHeader, Button, Notice, Screen, SessionScreen } from '@/components/vocale/Primitives';
 import { dayKeyOf, weekStart } from '@/lib/dates';
-import { construction as info, isConstructionId } from '@/lib/grammar/constructions';
+import { construction as info, CONSTRUCTIONS, isConstructionId } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import { lessonExercises } from '@/lib/grammar/lessons';
 import { shown } from '@/lib/grammar/pattern';
 import { grammarFromSentences, weekWagons } from '@/lib/ring/grammar';
-import { isCompleted } from '@/lib/streak';
 import { answer, currentStep, plannable, proceed, startLesson, tally, write } from '@/lib/grammar/player';
 import type { PlayerState } from '@/lib/grammar/player';
 import { daysUntilDue } from '@/lib/grammar/schedule';
-import { buildDeepLesson, buildLessonReview, buildMix, buildShortLesson } from '@/lib/grammar/session';
+import { buildDeepLesson, buildLessonReview, buildLevelCheck, buildMix, buildShortLesson } from '@/lib/grammar/session';
 import type { LessonPlan, LessonType } from '@/lib/grammar/session';
 import type { Exercise } from '@/lib/grammar/types';
 import { clearDeep, readDeep, saveDeep } from '@/lib/grammar/resume';
@@ -30,7 +29,7 @@ import type { Bank } from '@/lib/grammar/use-bank';
 import { useBack } from '@/lib/use-back';
 import type { SessionKind } from '@/types/word';
 
-/** Zoveel zinnen van je eigen haltes sluiten de weekles af. */
+/** Zoveel zinnen met je eigen woorden sluiten de weekles af. */
 const WEEK_WAGONS = 4;
 /** Langer stilstaan dan dit is weggelopen, geen studietijd. */
 const MAX_STEP_SECONDS = 180;
@@ -38,9 +37,8 @@ const MAX_STEP_SECONDS = 180;
 const COUNTS_AS_LESSON = 10;
 
 /**
- * Speelt /les/:wat (een constructie, lezione, ripasso) en de weekles. De sleutel
- * zorgt dat "Volgende halte" een nieuwe les begint in plaats van de vorige stand
- * te hergebruiken.
+ * Speelt /les/:wat (een constructie, lezione, ripasso, livello) en de weekles. De sleutel
+ * zorgt dat een andere les ook echt opnieuw begint.
  */
 export default function Lesson(props: { deep?: boolean }) {
   const { pathname } = useLocation();
@@ -50,7 +48,7 @@ export default function Lesson(props: { deep?: boolean }) {
 function LessonLoader({ deep = false }: { deep?: boolean }) {
   const { topic, lessonId } = useParams();
   const navigate = useNavigate();
-  const { userId, sessions } = useStore();
+  const { userId, reviewLogs } = useStore();
   const grammar = useGrammar();
   const bank = useBank();
   const back = useBack('/');
@@ -59,7 +57,8 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
   const type: LessonType | null = deep ? 'deep'
     : lessonId || topic === 'lezione' ? 'lesson'
       : topic === 'ripasso' ? 'mix'
-        : isConstructionId(topic) ? 'grammar' : null;
+        : topic === 'livello' ? 'level'
+          : isConstructionId(topic) ? 'grammar' : null;
   const subject: ConstructionId | null = type === 'grammar' ? topic as ConstructionId
     : type === 'deep' ? grammar.route.terminus.construction : null;
 
@@ -80,12 +79,13 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
     let plan: LessonPlan;
     if (type === 'grammar') plan = buildShortLesson(subject!, input, !known.includes(subject!));
     else if (type === 'mix') plan = buildMix(known, input);
+    else if (type === 'level') plan = buildLevelCheck(CONSTRUCTIONS.map(c => c.id), input);
     else if (type === 'deep') {
       const monday = weekStart(grammar.today);
-      const ridden = sessions.filter(s => s.construction && isCompleted(s) && dayKeyOf(s.date) >= monday).map(s => s.construction!);
+      const practised = new Set(reviewLogs.filter(l => dayKeyOf(l.reviewedAt) >= monday).map(l => l.cardId));
       plan = buildDeepLesson(
         subject!, bank.BANK[subject!], grammar.lessonItems, input, known,
-        weekWagons(grammar.sentences, ridden, WEEK_WAGONS),
+        weekWagons(grammar.sentences, practised, WEEK_WAGONS),
       );
     }
     else {
@@ -97,7 +97,7 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
     }
     const count = plan.stages.reduce((n, s) => n + s.exercises.length, 0);
     setInitial(count === 0 ? 'empty' : startLesson(plan));
-  }, [bank, grammar, sessions, userId, type, subject, lessonId, initial, round]);
+  }, [bank, grammar, reviewLogs, userId, type, subject, lessonId, initial, round]);
 
   const again = useCallback(() => { setInitial(null); setRound(r => r + 1); }, []);
 
@@ -133,7 +133,7 @@ function LessonLoader({ deep = false }: { deep?: boolean }) {
       </Screen>
     );
   }
-  const line = type === 'deep' ? CAPOLINEA : type === 'mix' ? RIPASSO : type === 'lesson' ? LEZIONE : lineOfConstruction(subject!);
+  const line = type === 'deep' ? CAPOLINEA : type === 'mix' || type === 'level' ? RIPASSO : type === 'lesson' ? LEZIONE : lineOfConstruction(subject!);
   if (!initial || !bank) {
     return <SessionScreen line={line} onClose={back} board={<div className="h-24" aria-label="Laden" aria-busy="true" />} />;
   }
@@ -193,7 +193,7 @@ function Player({ initial, line, bank, onAgain }: {
       date: new Date().toISOString(),
       wordsStudied: fresh.length, correct, incorrect: fresh.length - correct,
       duration: Math.round(seconds.current),
-      kind: (partial ? 'grammar' : s.plan.type) as SessionKind,
+      kind: (partial ? 'grammar' : s.plan.type === 'level' ? 'mix' : s.plan.type) as SessionKind,
       construction: s.plan.construction,
       completed: completed || partial,
     });
@@ -346,12 +346,14 @@ function Done({ state, line, planned, minutes, onAgain }: {
   minutes: number;
   onAgain: () => void;
 }) {
+  const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const { weeks } = useGrammar();
   const { plan, writings } = state;
   const { count, correct, missed } = tally(state.results);
   const topic = plan.construction;
   const deep = plan.type === 'deep';
+  const level = plan.type === 'level';
   const share = count > 0 ? Math.round((correct / count) * 100) : 0;
   const facts = [
     ...(deep ? [{ label: 'Weekreeks', value: `${weeks.weeks} ${weeks.weeks === 1 ? 'week' : 'weken'} op rij` }] : []),
@@ -363,11 +365,13 @@ function Done({ state, line, planned, minutes, onAgain }: {
   return (
     <LessonReport
       line={line}
-      title={deep ? 'Weekles gehaald' : 'Halte gehaald'}
-      sub={topic ? <><span lang="it">{plan.title}</span>. {lineName(topic)}</> : plan.title}
+      title={deep ? 'Weekles gehaald' : level ? 'Je niveau gemeten' : 'Les gehaald'}
+      sub={topic ? <><span lang="it">{plan.title}</span>. {lineName(topic)}</> : level ? null : plan.title}
       facts={facts}
-      restFirst={deep}
-      extra={!deep && (
+      ride={deep || level}
+      extra={level ? (
+        <Button variant="quiet" onClick={() => navigate('/niveau')}>Bekijk je niveau</Button>
+      ) : !deep && (
         <button type="button" onClick={onAgain} className="sign min-h-[48px] text-base underline decoration-[1.5px] underline-offset-4">
           Nog een ronde
         </button>

@@ -19,7 +19,7 @@ const STAGES: [string, string, ('les' | 'zinnen')?][] = [
   ['Vertalen', 'Van Nederlands naar Italiaans'],
   ['Uit je les', 'Wat je toen zei, nu goed', 'les'],
   ['Door elkaar', 'Zelf kiezen welke vorm je nodig hebt'],
-  ['Je woorden', 'Zinnen van de haltes van deze week', 'zinnen'],
+  ['Je woorden', 'Zinnen met woorden van deze week', 'zinnen'],
   ['Zelf schrijven', 'Een paar zinnen over jezelf'],
 ];
 
