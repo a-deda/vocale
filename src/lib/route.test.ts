@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildRoute } from './route';
+import { buildRoute, DAY_RIDE } from './route';
 import type { RouteInput } from './route';
 import { rankConstructions } from '@/lib/grammar/priority';
-import { lapOf } from '@/lib/ring/lap';
 import { firstTryWords, perDay, perWeek } from './activity';
 import type { StudySession } from '@/types/word';
 
@@ -14,69 +13,42 @@ const session = (over: Partial<StudySession>): StudySession => ({
 });
 
 const input = (over: Partial<RouteInput> = {}): RouteInput => ({
-  today: TODAY, sessions: [], lap: null, rideCount: 12,
+  today: TODAY, sessions: [],
   ranking: rankConstructions({}, [], [], TODAY), picked: null, weekPick: null,
-  openSentences: 0, practisedCount: 0, deepDay: 5, ...over,
+  deepDay: 5, ...over,
 });
 
-describe('de lijn van vandaag', () => {
-  it('begint bij de woorden en gaat dan naar grammatica', () => {
-    const route = buildRoute(input());
-    expect(route.stops.map(s => [s.id, s.state])).toEqual([['parole', 'next'], ['grammatica', 'open']]);
-    expect(route.doneToday).toBe(false);
+describe('wat er vandaag klaarligt', () => {
+  const ride = (over: Partial<StudySession> = {}) => session({ construction: DAY_RIDE, ...over });
+
+  it('ziet of de rit van vandaag gereden is', () => {
+    const rode = (sessions: StudySession[]) => buildRoute(input({ sessions })).rode;
+    expect(rode([])).toBe(false);
+    expect(rode([ride()])).toBe(true);
+    expect(rode([ride({ completed: false })])).toBe(false);
+    expect(rode([ride({ date: '2026-12-23T10:00:00' })])).toBe(false);
+    // Een snelrit of een thema is niet de rit van vandaag.
+    expect(rode([session({ construction: null }), session({ construction: 'casa' })])).toBe(false);
   });
 
   it('houdt het onderwerp van de dag weg van dat van de week', () => {
     const route = buildRoute(input());
-    expect(route.stops[1].construction).not.toBe(route.terminus.construction);
-  });
-
-  it('schuift op als een halte gedaan is', () => {
-    const route = buildRoute(input({ sessions: [session({})] }));
-    expect(route.stops.map(s => s.state)).toEqual(['done', 'next']);
-    expect(route.stops[0].detail).toBe('12 woorden gedaan');
-    expect(route.doneToday).toBe(true);
-    expect(route.finished).toBe(false);
-  });
-
-  it('telt een afgebroken les niet als gedaan', () => {
-    const route = buildRoute(input({ sessions: [session({ completed: false })] }));
-    expect(route.stops[0].state).toBe('next');
-    expect(route.doneToday).toBe(false);
+    expect(route.topic.id).not.toBe(route.terminus.construction);
+    expect(route.topic).toMatchObject({ done: false, waits: false });
   });
 
   it('blijft bij het onderwerp dat je vandaag gedaan hebt', () => {
     const route = buildRoute(input({ sessions: [session({ kind: 'grammar', construction: 'ci_ne' })], picked: 'futuro' }));
-    expect(route.stops[1]).toMatchObject({ construction: 'ci_ne', state: 'done' });
+    expect(route.topic).toMatchObject({ id: 'ci_ne', done: true });
+    expect(buildRoute(input({ picked: 'futuro' })).topic).toMatchObject({ id: 'futuro', done: false });
   });
 
-  it('zet lesfouten op de route zodra ze er zijn, en anders een herhaling', () => {
-    expect(buildRoute(input({ openSentences: 4 })).stops[2]).toMatchObject({ id: 'lezione', detail: '4 zinnen die nog niet vastzitten' });
-    expect(buildRoute(input({ practisedCount: 3 })).stops[2]).toMatchObject({ id: 'ripasso' });
-  });
-
-  it('slaat de woorden over als er geen woorden zijn', () => {
-    const route = buildRoute(input({ rideCount: 0 }));
-    expect(route.stops.map(s => s.state)).toEqual(['free', 'next']);
-  });
-
-  it('zet de halte van de ring op de route, zonder te zeggen hoeveel er ligt', () => {
-    const lap = lapOf([], ['casa', 'cucina'], TODAY);
-    const [stop] = buildRoute(input({ lap })).stops;
-    expect(stop).toMatchObject({ title: 'Casa', detail: 'Wonen, kamers en meubels', to: '/studeren', lap: { position: 1, size: 2, number: 1 } });
-    expect(stop.reason).toBeNull();
-  });
-
-  it('houdt na een rit de naam van die halte vast', () => {
-    const sessions = [session({ construction: 'casa' })];
-    const [stop] = buildRoute(input({ sessions, lap: lapOf(sessions, ['casa', 'cucina'], TODAY) })).stops;
-    expect(stop).toMatchObject({ title: 'Casa', state: 'done', detail: '12 woorden gedaan', to: '/halte/casa', lap: { position: 1 } });
-  });
-
-  it('heet je na een lange pauze welkom bij de halte waar je bleef', () => {
-    const sessions = [session({ construction: 'casa', date: '2026-09-01T10:00:00' })];
-    const [stop] = buildRoute(input({ sessions, lap: lapOf(sessions, ['casa', 'cucina'], TODAY) })).stops;
-    expect(stop).toMatchObject({ title: 'Cucina', state: 'next', reason: 'De tram bleef hier op je wachten' });
+  it('laat grammatica voorgaan na drie oefendagen zonder', () => {
+    const waits = (sessions: StudySession[]) => buildRoute(input({ sessions })).topic.waits;
+    const days = ['21', '22', '23'].map(d => ride({ date: `2026-12-${d}T10:00:00` }));
+    expect(waits(days)).toBe(true);
+    expect(waits(days.slice(1))).toBe(false);
+    expect(waits([...days, session({ kind: 'grammar', construction: 'futuro', date: '2026-12-22T10:00:00' })])).toBe(false);
   });
 
   it('maakt de weekles klaar vanaf de gekozen dag en rondt hem af', () => {
@@ -91,7 +63,7 @@ describe('de cijfers per dag en per week', () => {
   it('splitst woorden en oefeningen en telt afgebroken lessen mee', () => {
     const bars = perDay([session({}), session({ kind: 'grammar', wordsStudied: 10 }), session({ completed: false, wordsStudied: 3 })], TODAY);
     expect(bars).toHaveLength(14);
-    expect(bars.at(-1)).toMatchObject({ words: 15, grammar: 10, minutes: 15, current: true, label: 'do' });
+    expect(bars.at(-1)).toMatchObject({ words: 15, grammar: 10, minutes: 15, wordMinutes: 10, grammarMinutes: 5, current: true, label: 'do' });
   });
 
   it('knipt een vergeten tabblad af op een uur', () => {

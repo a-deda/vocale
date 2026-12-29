@@ -823,7 +823,7 @@ export function useWordStore() {
     // bij de volgende start alsnog verstuurd in plaats van verloren te gaan.
     const pending: PendingSession = { ...session, clientId: makeClientId() };
     queuePendingSession(uid, pending);
-    // Meteen zichtbaar, ook zonder verbinding: de halte op de route is gedaan.
+    // Meteen zichtbaar, ook zonder verbinding: de rit van vandaag is gereden.
     mergeSessions([pendingToSession(pending)]);
 
     const saved = await sendPendingSession(uid, pending);

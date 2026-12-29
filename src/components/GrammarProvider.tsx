@@ -2,27 +2,31 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useStore } from '@/components/StoreProvider';
 import { aiStatus, generateExercises } from '@/lib/ai';
 import type { AiState } from '@/lib/ai';
-import { weekStart } from '@/lib/dates';
+import { dayKeyOf, weekStart } from '@/lib/dates';
+import { daysBetween } from '@/lib/fsrs';
 import { localDateKey } from '@/lib/store';
 import { construction as info, isConstructionId } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import { sentenceCount } from '@/lib/grammar/lessons';
-import { historyOf, isFixed } from '@/lib/grammar/session';
+import { historyOf, isFixed, openPoints } from '@/lib/grammar/session';
 import { useGrammarStore } from '@/lib/grammar/store';
 import type { OwnMistake } from '@/lib/grammar/store';
 import { readPick, savePick, usePrefs } from '@/lib/prefs';
-import { lapOf } from '@/lib/ring/lap';
-import { besides, legMinutes, pickQuick, timetable } from '@/lib/ring/legs';
-import { pickWords, tallyStops } from '@/lib/ring/ride';
+import { pickQuick } from '@/lib/ring/legs';
+import { MAX_NEW, tallyStops } from '@/lib/ring/ride';
 import { RING } from '@/lib/ring/stops';
 import { useErrorDays, useSentences } from '@/lib/ring/store';
 import { stumblingWords } from '@/lib/ring/stumbles';
 import { buildRoute, pickForDay } from '@/lib/route';
 import type { Route } from '@/lib/route';
 import { liveStreak, weekStreak } from '@/lib/streak';
+import { heardWords } from '@/lib/talk';
+import { useTalk } from '@/lib/use-talk';
 
 /** Onder dit aantal ongeziene AI-oefeningen mag er een nieuwe set gemaakt worden. */
 const LOW_STOCK = 4;
+/** Zo lang stuurt een les de rit van vandaag; daarna is het weer gewoon wat er openstaat. */
+const LESSON_STEERS_DAYS = 10;
 
 function useGrammarContext() {
   const { words, fsrsStates, sessions, stats, reviewLogs, userId } = useStore();
@@ -79,41 +83,46 @@ function useGrammarContext() {
     setPickVersion(v => v + 1);
   }, [userId, today, week]);
 
-  // ─── De ring ─────────────────────────────────────────────────────────────
+  // ─── Woorden, thema's en de rit ──────────────────────────────────────────
   const { sentences, sentenceState, retire } = useSentences(userId);
   const tallies = useMemo(() => tallyStops(words, fsrsStates, today), [words, fsrsStates, today]);
-  /** Alleen haltes waar ook echt woorden bij horen, in rijrichting. */
-  const stops = useMemo(
+  /** Alleen thema's waar ook echt woorden bij horen, in vaste volgorde. */
+  const themes = useMemo(
     () => RING.filter(s => tallies.byStop.has(s.key)).map(s => ({ ...s, ...tallies.byStop.get(s.key)! })),
     [tallies],
   );
-  const lap = useMemo(() => lapOf(sessions, stops.map(s => s.key), today), [sessions, stops, today]);
-
-  /** Wie er meerijdt naar deze halte; standaard de eerstvolgende. */
-  const boarding = useCallback((stop: string | null = lap?.next ?? null) => pickWords({
-    words, states: fsrsStates, today, goal: stats.dailyGoal, stop, lapSize: lap?.size ?? 1,
-  }), [words, fsrsStates, today, stats.dailyGoal, lap]);
-  const aboard = useMemo(() => boarding(), [boarding]);
-  const rideCount = aboard.length;
 
   const { days: errorDays, ready: stumblesReady } = useErrorDays(userId, reviewLogs);
   const stumbles = useMemo(() => stumblingWords(words, fsrsStates, errorDays), [words, fsrsStates, errorDays]);
   /** Zoveel losse woorden liggen klaar voor een snelrit. */
   const quickCount = useMemo(() => pickQuick({ words, states: fsrsStates, today }).length, [words, fsrsStates, today]);
-  /** Tot de eerste tussenhalte, en als je blijft zitten. */
-  const rideMinutes = useMemo(() => {
-    const { hard, quick } = besides({ words, states: fsrsStates, today, picked: aboard, stumbles });
-    const minutes = timetable({ halt: aboard.length, quick: quick.length, stumble: hard.length, today }).map(legMinutes);
-    return { first: minutes[0] ?? 0, all: minutes.reduce((a, b) => a + b, 0) };
-  }, [words, fsrsStates, aboard, stumbles, today]);
+
+  /** Zoveel nieuwe woorden mogen er vandaag nog bij. */
+  const freshLeft = useMemo(() => {
+    const met = new Set(reviewLogs
+      .filter(l => l.sBefore === null && (l.mode === 'mc' || l.mode === 'listen_type') && dayKeyOf(l.reviewedAt) === today)
+      .map(l => l.cardId));
+    return Math.max(0, MAX_NEW - met.size);
+  }, [reviewLogs, today]);
+
+  // ─── De laatste les ──────────────────────────────────────────────────────
+  const { talks, vocabulary } = useTalk(userId, grammar.lessons);
+  const lastLesson = grammar.lessons[0] ?? null;
+  /** Woorden uit je lijst die in de laatste les vielen. */
+  const heard = useMemo(() => heardWords(words, sentences, vocabulary), [words, sentences, vocabulary]);
+  const daysSinceLesson = lastLesson ? daysBetween(lastLesson.date, today) : null;
+  const lessonSteers = daysSinceLesson !== null && daysSinceLesson <= LESSON_STEERS_DAYS;
+
+  /** Wat er in je lessen misging en nog niet vastzit, de laatste les voorop. */
+  const pointsNow = useCallback(() => openPoints(
+    grammar.lessonItems,
+    new Set(lastLesson ? [...lastLesson.errors, ...lastLesson.avoided].map(e => e.key) : []),
+    grammar.logs, today,
+  ), [grammar.lessonItems, grammar.logs, lastLesson, today]);
 
   const route: Route = useMemo(() => buildRoute({
-    today, sessions, lap, rideCount, rideMinutes,
-    ranking, picked: picks.day, weekPick: picks.week,
-    openSentences,
-    practisedCount: practised.length,
-    deepDay: prefs.deepDay,
-  }), [today, sessions, lap, rideCount, rideMinutes, ranking, picks, openSentences, practised.length, prefs.deepDay]);
+    today, sessions, ranking, picked: picks.day, weekPick: picks.week, deepDay: prefs.deepDay,
+  }), [today, sessions, ranking, picks, prefs.deepDay]);
 
   const streak = useMemo(() => liveStreak(stats, today), [stats, today]);
   const weeks = useMemo(() => weekStreak(sessions, today), [sessions, today]);
@@ -168,8 +177,9 @@ function useGrammarContext() {
     ...grammar, today, ranking, history, practised, openLessonItems, openSentences,
     prefs, setPrefs, route, streak, weeks, choose, ready: settled,
     ai, generating, freshCount, generateFor, topUp,
-    sentences, sentenceState, retire, lap, stops, known: tallies.all, boarding,
+    sentences, sentenceState, retire, themes, known: tallies.all, freshLeft,
     stumbles, stumblesReady, quickCount,
+    talks, heard, lastLesson, daysSinceLesson, lessonSteers, pointsNow,
   };
 }
 

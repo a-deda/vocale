@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { FsrsState } from '@/lib/fsrs';
 import { addDays } from '@/lib/fsrs';
-import type { StudySession, Word } from '@/types/word';
+import type { Word } from '@/types/word';
 import { cutOut, grammarFromSentences, weekWagons } from './grammar';
 import { firstLetter, judgeGap, wantsArticle } from './judge';
-import { arrivalAt, lapOf } from './lap';
-import { composeRide, MAX_NEW, MIN_RIDE, pickWords, tallyStops, wagons } from './ride';
-import type { RideInput } from './ride';
+import { composeRide, FIRST, MAX_NEW, MIN_RIDE, pickAmong, pickDay, tallyStops, wagons } from './ride';
+import type { PickInput } from './ride';
 import { markSeen, readSeen } from './seen';
 import { plain, render, surfaceOf, variantCount, wordsIn } from './sentence';
 import type { SentenceRow } from './sentence';
@@ -24,10 +23,6 @@ const word = (id: string, category?: string, over: Partial<Word> = {}): Word => 
 const typed = (stability: number, ago: number): { typed_nl_it: FsrsState } => ({
   typed_nl_it: { stability, difficulty: 5, lastReviewedAt: `${addDays(TODAY, -ago)}T10:00:00Z`, dueDate: addDays(TODAY, Math.round(stability) - ago) },
 });
-const ride = (key: string, day: string, over: Partial<StudySession> = {}): StudySession => ({
-  id: `${key}-${day}`, date: `${day}T18:00:00`, wordsStudied: 20, correct: 18, incorrect: 2, duration: 300,
-  kind: 'words', construction: key, completed: true, ...over,
-});
 const row = (over: Partial<SentenceRow> = {}): SentenceRow => ({
   id: 'z1', it: 'Il [1:portone] è sempre [2:aperto].', nl: 'De [1:poort] staat altijd [2:open].',
   wordIds: ['a', 'b'], theme: 'casa', construction: null, hint: null, form: null, ...over,
@@ -36,134 +31,79 @@ const row = (over: Partial<SentenceRow> = {}): SentenceRow => ({
 const seeded = (seed = 7) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 describe('de ring', () => {
-  it('heeft vierentwintig haltes met een eigen naam', () => {
+  it('heeft vierentwintig thema\'s met een eigen naam', () => {
     expect(RING).toHaveLength(24);
     expect(new Set(RING.map(s => s.key)).size).toBe(24);
     expect(new Set(RING.map(s => s.name)).size).toBe(24);
   });
-
-  it('begint bij de eerste halte en schuift per rit één op', () => {
-    expect(lapOf([], STOPS, TODAY)).toMatchObject({ number: 1, next: 'casa', daysAway: null });
-    const lap = lapOf([ride('casa', TODAY)], STOPS, TODAY)!;
-    expect(lap).toMatchObject({ next: 'cucina', today: ['casa'], closed: false });
-    expect([...lap.visited]).toEqual(['casa']);
-  });
-
-  it('wacht waar je uitstapte, ook na maanden', () => {
-    const lap = lapOf([ride('casa', '2026-04-01')], STOPS, TODAY)!;
-    expect(lap).toMatchObject({ number: 1, next: 'cucina', today: [] });
-    expect(lap.daysAway).toBeGreaterThan(200);
-  });
-
-  it('zegt wanneer een woord weer langskomt', () => {
-    const lap = lapOf([ride('casa', '2026-12-20')], STOPS, TODAY)!; // morgen strada, dan casa
-    const strada = arrivalAt(lap, STOPS, 'strada', TODAY);
-    expect(strada(TODAY, null)).toBe('2026-12-29');
-    // Vervalt het vóór de volgende ronde, dan gaat het deze ronde al mee.
-    expect(strada('2027-01-01', null)).toBe('2026-12-29');
-    expect(strada('2027-01-02', null)).toBe('2027-01-01');
-    // Niet twee keer bij hetzelfde bezoek.
-    expect(strada('2026-12-30', '2026-12-29')).toBe('2027-01-01');
-    // Een overstapper wacht niet op een halte.
-    expect(arrivalAt(lap, STOPS, null, TODAY)('2026-12-31', '2026-12-28')).toBe('2026-12-31');
-  });
-
-  it('haalt een overgeslagen halte later in de ronde op', () => {
-    const lap = lapOf([ride('cucina', '2026-12-26'), ride('strada', '2026-12-27')], STOPS, TODAY)!;
-    expect(lap.next).toBe('casa');
-  });
-
-  it('blijft de dag van de laatste halte vol en begint morgen opnieuw', () => {
-    const done = STOPS.map((s, i) => ride(s, addDays(TODAY, i - 2)));
-    expect(lapOf(done, STOPS, TODAY)).toMatchObject({ number: 1, closed: true, next: 'casa' });
-    const tomorrow = lapOf(done, STOPS, addDays(TODAY, 1))!;
-    expect(tomorrow).toMatchObject({ number: 2, closed: false, next: 'casa' });
-    expect(tomorrow.visited.size).toBe(0);
-  });
-
-  it('telt alleen afgemaakte woordritten, en geen haltes die niet meer bestaan', () => {
-    const lap = lapOf([
-      ride('casa', '2026-12-27', { completed: false }),
-      ride('ci_ne', '2026-12-27', { kind: 'grammar' }),
-      ride('verdwenen', '2026-12-27'),
-      ride('casa', '2026-12-27', { id: 'oud', construction: null }),
-    ], STOPS, TODAY)!;
-    expect(lap.visited.size).toBe(0);
-    expect(lapOf([], [], TODAY)).toBeNull();
-  });
 });
 
 describe('wie er instapt', () => {
-  const base = (over: Partial<RideInput>): RideInput => ({
-    words: [], states: {}, today: TODAY, goal: 20, stop: 'casa', lapSize: 24, ...over,
-  });
+  const base = (over: Partial<PickInput>): PickInput => ({ words: [], states: {}, today: TODAY, goal: 20, ...over });
+  const all = (over: Partial<PickInput>) => { const { first, more } = pickDay(base(over)); return [...first, ...more]; };
 
   it('geeft na een lange pauze een gewone rit, geen berg', () => {
     const words = Array.from({ length: 400 }, (_, i) => word(`w${i}`, STOPS[i % 3]));
     const states = Object.fromEntries(words.map((w, i) => [w.id, typed(5 + (i % 60), 200)]));
-    const picked = pickWords(base({ words, states }));
-    expect(picked).toHaveLength(20);
-    expect(picked.filter(p => p.why === 'overstap').length).toBeLessThanOrEqual(8);
-    expect(picked.filter(p => p.why === 'halte').length).toBeGreaterThanOrEqual(12);
+    const { first, more } = pickDay(base({ words, states }));
+    expect(first).toHaveLength(FIRST);
+    expect(first.length + more.length).toBe(20);
   });
 
-  it('laat een woord dat lang goed blijft op zijn eigen halte wachten', () => {
-    const words = [word('ver', 'cucina'), word('kort', 'cucina'), word('hier', 'casa')];
-    const states = { ver: typed(40, 45), kort: typed(4, 5), hier: typed(10, 12) };
-    expect(pickWords(base({ words, states, goal: 3 })).map(p => [p.cardId, p.why]))
-      .toEqual([['hier', 'halte'], ['kort', 'overstap']]);
+  it('zet voorop wat in je les viel, en daarna het zwakste', () => {
+    const words = Array.from({ length: 30 }, (_, i) => word(`w${String(i).padStart(2, '0')}`));
+    const states = Object.fromEntries(words.map((w, i) => [w.id, typed(5, 6 + i)]));
+    const heard = new Set(['w00', 'w01', 'w02']);
+    const { first } = pickDay(base({ words, states, heard }));
+    // w00 staat het sterkst van allemaal, maar viel in de les.
+    expect(first.slice(0, 3).map(p => p.cardId).sort()).toEqual(['w00', 'w01', 'w02']);
+    expect(first[3].cardId).toBe('w29');
   });
 
-  it('neemt mee wat zou vervallen voordat de tram terug is', () => {
-    const words = [word('straks', 'casa'), word('later', 'casa')];
-    const states = { straks: typed(20, 2), later: typed(90, 2) };
-    expect(pickWords(base({ words, states, goal: 1 })).map(p => p.cardId)).toEqual(['straks']);
+  it('haalt een woord uit de les niet naar voren als het nog niet hoeft', () => {
+    const words = Array.from({ length: 20 }, (_, i) => word(`w${i}`)).concat(word('vast'));
+    const states = { ...Object.fromEntries(words.map(w => [w.id, typed(5, 9)])), vast: typed(200, 3) };
+    expect(all({ words, states, heard: new Set(['vast']) }).map(p => p.cardId)).not.toContain('vast');
   });
 
-  it('kiest bij de overstappers eerst wie nog te redden is', () => {
-    const words = Array.from({ length: 10 }, (_, i) => word(`g${i}`, 'cucina'));
-    const states = Object.fromEntries(words.map((w, i) => [w.id, typed(5, 6 + i * 20)]));
-    const picked = pickWords(base({ words, states, goal: 5 }));
-    expect(picked[0].cardId).toBe('g0');
-    expect(picked.map(p => p.cardId)).not.toContain('g9');
-  });
-
-  it('is nooit leeg: anders komen de zwakste woorden van de halte langs', () => {
+  it('is nooit leeg: anders komen de zwakste woorden langs', () => {
     const words = Array.from({ length: 30 }, (_, i) => word(`w${i}`, 'casa'));
     const states = Object.fromEntries(words.map((w, i) => [w.id, typed(100 + i, 3)]));
-    const picked = pickWords(base({ words, states }));
-    expect(picked).toHaveLength(12);
+    const picked = all({ words, states });
+    expect(picked).toHaveLength(MIN_RIDE);
     expect(picked[0].cardId).toBe('w0');
   });
 
-  it('laat nieuwe woorden kennismaken, met een maximum, ook als ze nog geen halte hebben', () => {
+  it('laat nieuwe woorden kennismaken, met een maximum per dag', () => {
     const words = [
       ...Array.from({ length: 30 }, (_, i) => word(`oud${i}`, 'casa')),
       ...Array.from({ length: 9 }, (_, i) => word(`nieuw${i}`)),
-      word('elders', 'cucina'),
     ];
     const states = Object.fromEntries(words.slice(0, 30).map(w => [w.id, typed(3, 30)]));
-    const picked = pickWords(base({ words, states }));
-    const fresh = picked.filter(p => p.why === 'nieuw');
-    expect(picked).toHaveLength(20);
-    expect(fresh).toHaveLength(MAX_NEW);
-    expect(fresh.every(p => p.mode === 'mc' || p.mode === 'listen_type')).toBe(true);
-    expect(picked.map(p => p.cardId)).not.toContain('elders');
+    const fresh = (left?: number) => all({ words, states, fresh: left }).filter(p => p.mode !== 'typed_nl_it');
+    expect(all({ words, states })).toHaveLength(20);
+    expect(fresh()).toHaveLength(MAX_NEW);
+    expect(fresh(2)).toHaveLength(2);
+    expect(fresh(0)).toHaveLength(0);
+    // In het eerste stuk hooguit drie: elk nieuw woord komt daar nog eens terug.
+    expect(pickDay(base({ words, states })).first.filter(p => p.mode !== 'typed_nl_it')).toHaveLength(3);
   });
 
   it('typt alles wat al eens gezien is, en neemt geen woord dubbel', () => {
     const words = Array.from({ length: 60 }, (_, i) => word(`w${i}`, STOPS[i % 3]));
     const states = Object.fromEntries(words.slice(0, 50).map((w, i) => [w.id,
       i % 2 ? typed(2 + i, 20) : { mc: typed(2, 5).typed_nl_it }]));
-    const picked = pickWords(base({ words, states, goal: 40 }));
+    const picked = all({ words, states, goal: 40 });
     expect(new Set(picked.map(p => p.cardId)).size).toBe(picked.length);
     for (const p of picked) if (states[p.cardId]) expect(p.mode).toBe('typed_nl_it');
   });
 
-  it('werkt zonder haltes door op wat vandaag vervalt', () => {
-    const words = [word('a'), word('b')];
-    const states = { a: typed(3, 5), b: typed(30, 2) };
-    expect(pickWords(base({ words, states, stop: null, goal: 1 })).map(p => p.cardId)).toEqual(['a']);
+  it('blijft bij een thema binnen dat thema, ook als er weinig vervallen is', () => {
+    const words = Array.from({ length: 60 }, (_, i) => word(`w${i}`, STOPS[i % 3]));
+    const states = Object.fromEntries(words.map(w => [w.id, typed(60, 3)]));
+    const picked = pickAmong(base({ words, states }), w => w.category === 'casa');
+    expect(picked).toHaveLength(12);
+    expect(picked.every(p => Number(p.cardId.slice(1)) % 3 === 0)).toBe(true);
   });
 
   it('schat wat je nu paraat hebt', () => {
@@ -250,7 +190,7 @@ describe('nakijken in een zin', () => {
 describe('de rit', () => {
   const words = ['a', 'b', 'c', 'd'].map(id => word(id, 'casa'));
   const states = Object.fromEntries(words.map(w => [w.id, typed(5, 6)]));
-  const picked = pickWords({ words, states, today: TODAY, goal: 20, stop: 'casa', lapSize: 24 });
+  const picked = pickAmong({ words, states, today: TODAY, goal: 20 }, () => true);
   const known = new Set(words.map(w => w.id));
 
   it('zet woorden die in één zin passen samen op het bord, in leesvolgorde', () => {
@@ -300,7 +240,7 @@ describe('de rit', () => {
 
   it('laat een nieuw woord kennismaken in een zin', () => {
     const fresh = [...words, word('n', 'casa')];
-    const mix = pickWords({ words: fresh, states, today: TODAY, goal: 20, stop: 'casa', lapSize: 24 });
+    const mix = pickAmong({ words: fresh, states, today: TODAY, goal: 20 }, () => true);
     const { cards } = composeRide({
       picked: mix, sentences: [row({ id: 'n1', it: 'Ecco il [1:gatto].', wordIds: ['n'] })],
       known: new Set(fresh.map(w => w.id)), seen: {}, today: TODAY, rng: seeded(),
@@ -338,10 +278,10 @@ describe('grammatica uit dezelfde zinnen', () => {
     expect(made[0]).toMatchObject({ id: 's_g', prompt: '___ dormire ancora.', answer: 'Vorrei', hint: 'volere, io', source: 'words' });
   });
 
-  it('pakt voor de weekles zinnen van de haltes van die week', () => {
-    const rows = [row({ id: '1' }), row({ id: '2', theme: 'cucina' }), row({ id: '3' })];
-    expect(weekWagons(rows, ['casa'], 4, seeded()).map(e => e.id).sort()).toEqual(['w_1', 'w_3']);
-    expect(weekWagons(rows, [], 4)).toEqual([]);
+  it('pakt voor de weekles zinnen met woorden die je die week oefende', () => {
+    const rows = [row({ id: '1' }), row({ id: '2', wordIds: ['c', 'd'] }), row({ id: '3', wordIds: ['x', 'a'] })];
+    expect(weekWagons(rows, new Set(['a']), 4, seeded()).map(e => e.id).sort()).toEqual(['w_1', 'w_3']);
+    expect(weekWagons(rows, new Set(), 4)).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { dayKeyOf } from '@/lib/dates';
 import { construction as info, constructionsOnLine } from './constructions';
 import type { ConstructionId } from './constructions';
-import { isDrill, rootOf } from './lessons';
+import { isDrill, keyOf, rootOf } from './lessons';
 import type { ConstructionModule, Exercise, ExerciseKind, GrammarLog, Theory, WritingPrompt } from './types';
 
 /**
@@ -12,7 +12,7 @@ import type { ConstructionModule, Exercise, ExerciseKind, GrammarLog, Theory, Wr
  * Alles hier is puur; de speler houdt bij waar je bent.
  */
 
-export type LessonType = 'grammar' | 'lesson' | 'mix' | 'deep';
+export type LessonType = 'grammar' | 'lesson' | 'mix' | 'deep' | 'level';
 
 export type StageId = 'uitleg' | 'vorm' | 'gebruik' | 'vertalen' | 'les' | 'door-elkaar' | 'woorden' | 'schrijven';
 
@@ -77,7 +77,7 @@ export function historyOf(logs: GrammarLog[]): Map<string, History> {
 }
 
 /** Zoveel dagen in één keer goed, en een lesfout geldt als afgeleerd. */
-export const FIXED_AFTER_DAYS = 2;
+export const FIXED_AFTER_DAYS = 3;
 
 export function isFixed(history: Map<string, History>, exerciseId: string): boolean {
   const h = history.get(exerciseId);
@@ -184,7 +184,7 @@ export function buildShortLesson(
 }
 
 /**
- * Oefenen met wat er in je lessen misging. Wat al twee dagen goed gaat, valt af;
+ * Oefenen met wat er in je lessen misging. Wat al drie dagen goed ging, valt af;
  * blijft er te weinig over, dan vult de bank aan met dezelfde constructies.
  */
 export function buildLessonReview(
@@ -220,6 +220,65 @@ export function buildMix(
   };
 }
 
+// ─── VOOR DE DAGRIT ──────────────────────────────────────────────────────────
+
+/** Een paar oefeningen over één onderwerp, van makkelijk naar moeilijk. */
+export function pickForTopic(
+  id: ConstructionId, { pool, logs, rng = Math.random }: Input, count: number, firstTime: boolean,
+): Exercise[] {
+  const ordered = byNeed(pool.filter(e => e.construction === id), logs, rng);
+  const used = new Set<string>();
+  const items = [
+    ...take(ordered, ['choose'], firstTime ? 2 : 1, used),
+    ...take(ordered, ['gap'], 2, used),
+    ...take(ordered, ['transform', 'translate'], firstTime ? 1 : 2, used),
+  ];
+  items.push(...take(ordered, ALL_KINDS, count - items.length, used));
+  return spread(ramp(items.slice(0, count)));
+}
+
+/**
+ * De lespunten in de volgorde waarin ze aan de beurt zijn: de laatste les eerst,
+ * daarbinnen wat vorige keer misging en dan wat je nog niet zag. Een punt dat je
+ * vandaag al deed, wacht tot morgen; anders tellen drie goede antwoorden op één
+ * avond als geleerd. `last` zijn de sleutels van de laatste les.
+ */
+export function openPoints(items: Exercise[], last: ReadonlySet<string>, logs: GrammarLog[], today: string, rng: Rng = Math.random): Exercise[] {
+  const history = historyOf(logs);
+  const doneToday = new Set(items.filter(e => {
+    const h = history.get(e.id);
+    return h && dayKeyOf(h.last) === today;
+  }).map(rootOf));
+  const open = byNeed(items.filter(e => !isFixed(history, e.id) && !doneToday.has(rootOf(e))), logs, rng);
+  const mine = (e: Exercise) => last.has(keyOf(e));
+  const ordered = [...open.filter(mine), ...open.filter(e => !mine(e))];
+  // Per fout één vraag in een rit; de andere vraagvorm komt een andere dag.
+  const seen = new Set<string>();
+  return ordered.filter(e => !seen.has(rootOf(e)) && !!seen.add(rootOf(e)));
+}
+
+// ─── HET NIVEAU METEN ────────────────────────────────────────────────────────
+
+const LEVELS = ['A2', 'B1', 'B2'];
+/** Zonder keuzes: daar raad je er één op de drie goed. */
+const MEASURED: ExerciseKind[] = ['gap', 'transform', 'translate'];
+
+/** Bij elke constructie één vraag die je lang niet zag, van makkelijk naar moeilijk. */
+export function buildLevelCheck(ids: ConstructionId[], { pool, logs, rng = Math.random }: Input): LessonPlan {
+  const history = historyOf(logs);
+  const exercises = shuffle(ids, rng)
+    .sort((a, b) => LEVELS.indexOf(info(a).level) - LEVELS.indexOf(info(b).level))
+    .flatMap(id => {
+      const fresh = shuffle(pool.filter(e => e.construction === id && MEASURED.includes(e.kind)), rng)
+        .sort((a, b) => (history.get(a.id)?.last ?? '').localeCompare(history.get(b.id)?.last ?? ''));
+      return fresh.slice(0, 1);
+    });
+  return {
+    type: 'level', construction: null, title: 'Je niveau meten', showTheory: false,
+    stages: [stage('door-elkaar', 'Je niveau meten', 'Van makkelijk naar moeilijk', exercises)],
+  };
+}
+
 function interleave(ids: ConstructionId[], pool: Exercise[], logs: GrammarLog[], count: number, rng: Rng, used = new Set<string>()): Exercise[] {
   const lanes = shuffle(ids, rng).map(id => byNeed(pool.filter(e => e.construction === id), logs, rng));
   const kinds: ExerciseKind[] = ['gap', 'choose', 'translate', 'transform'];
@@ -236,7 +295,7 @@ function interleave(ids: ConstructionId[], pool: Exercise[], logs: GrammarLog[],
 export function buildDeepLesson(
   id: ConstructionId, module: ConstructionModule, lessonItems: Exercise[],
   { pool, logs, rng = Math.random }: Input, practised: ConstructionId[],
-  /** Zinnen van de haltes waar je deze week was. */
+  /** Zinnen met woorden die je deze week oefende. */
   week: Exercise[] = [],
 ): LessonPlan {
   const own = byNeed(pool.filter(e => e.construction === id && e.source !== 'lesson'), logs, rng);
@@ -272,7 +331,7 @@ export function buildDeepLesson(
     stage('vertalen', 'Vertalen', 'Van Nederlands naar Italiaans', vertalen),
     stage('les', 'Uit je les', 'Wat je toen zei, nu goed', les),
     stage('door-elkaar', 'Door elkaar', 'Zelf kiezen welke vorm je nodig hebt', mixed),
-    stage('woorden', 'Je woorden', 'Zinnen van de haltes van deze week', week),
+    stage('woorden', 'Je woorden', 'Zinnen met woorden van deze week', week),
     stage('schrijven', 'Zelf schrijven', 'Een paar zinnen over jezelf', [], writing),
   ].filter(s => s.id === 'uitleg' || s.exercises.length > 0 || s.writing.length > 0);
 

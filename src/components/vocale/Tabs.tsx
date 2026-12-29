@@ -19,8 +19,7 @@ export default function Tabs<T extends string>({ label, tabs, value, onChange, p
   return (
     <div
       role="tablist" aria-label={label} onKeyDown={onKey}
-      className={cn('grid gap-1 rounded-sign bg-press p-1', className)}
-      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+      className={cn('flex gap-1 rounded-sign bg-press p-1', className)}
     >
       {tabs.map(t => (
         <button
@@ -28,7 +27,7 @@ export default function Tabs<T extends string>({ label, tabs, value, onChange, p
           aria-selected={value === t.id} aria-controls={panel} tabIndex={value === t.id ? 0 : -1}
           onClick={() => onChange(t.id)}
           className={cn(
-            'sign min-h-[44px] rounded-key px-1 text-base transition-colors duration-150 max-[359px]:text-sm',
+            'sign min-h-[44px] flex-auto rounded-key px-1 text-base transition-colors duration-150 max-[359px]:text-sm max-[359px]:[font-stretch:88%]',
             value === t.id ? 'bg-ink text-sheet' : 'hover:bg-ink/5',
           )}
         >

@@ -182,7 +182,7 @@ components:
 
 **Creative North Star: "De Tramlijn"**
 
-Vocale leent zijn vormtaal van de Italiaanse metro- en trambewegwijzering: geëmailleerde borden in de kleur van hun lijn, lichtgrijze stationswanden, zwarte noppenvloer, klapcijfers op het vertrekbord en een vervoersbewijs dat je afstempelt. Dat is meer dan aankleding, want het systeem doet werk. Woorden rijden een rondje langs vierentwintig haltes, grammatica loopt er in vijf lijnen doorheen. Een dag is een lijn met een paar haltes. De weekles is het eindpunt, de capolinea. Een geoefende dag is een stempel op je kaartje. Een vrije dag heet sciopero, omdat elke Italiaan weet dat er dan niets rijdt.
+Vocale leent zijn vormtaal van de Italiaanse metro- en trambewegwijzering: geëmailleerde borden in de kleur van hun lijn, lichtgrijze stationswanden, zwarte noppenvloer, klapcijfers op het vertrekbord en een vervoersbewijs dat je afstempelt. Dat is meer dan aankleding, want het systeem doet werk. Een dag is een rit in een paar stukken, met een tussenhalte na elk stuk. Grammatica loopt in vijf lijnen. De weekles is het eindpunt, de capolinea. Een geoefende dag is een stempel op je kaartje. Een vrije dag heet sciopero, omdat elke Italiaan weet dat er dan niets rijdt.
 
 De scène: iemand staat om half acht bij de halte, telefoon in één hand, daglicht op het scherm, en heeft vijf minuten. Vandaar een licht scherm, grote vlakken kleur die zeggen waar je bent, en tekst die je zonder moeite leest.
 
@@ -200,16 +200,16 @@ De metafoor houdt op waar hij in de weg gaat zitten. Titels en plekken mogen Ita
 Alle kleuren staan als OKLCH-kanalen in `src/index.css`. Dat bestand is de bron; dit document volgt.
 
 ### Primary
-- **Arancio** (`oklch(0.72 0.18 50)`): de woordenlijn, P. Het oranje van de Milanese tram. Tekst erop is altijd Ink.
-- **Tramgroen** (`oklch(0.41 0.075 165)`): je opgenomen lessen, L. Tekst erop is Sheet.
+- **Arancio** (`oklch(0.72 0.18 50)`): de woordenlijn. Het oranje van de Milanese tram. Tekst erop is altijd Ink.
+- **Tramgroen** (`oklch(0.41 0.075 165)`): je opgenomen lessen. Tekst erop is Sheet.
 
 ### Secondary
-Vijf lijnen, elk een groep constructies. Het nummer op het bord hoort erbij.
-- **Blu** (`oklch(0.46 0.19 262)`): lijn 1, congiuntivo. Ook de focusrand.
-- **Lilla** (`oklch(0.75 0.125 322)`): lijn 2, ipotesi.
-- **Giallo** (`oklch(0.86 0.165 92)`): lijn 3, tempi. Verdund ook de achtergrond van een waarschuwing.
-- **Celeste** (`oklch(0.79 0.095 228)`): lijn 4, pronomi.
-- **Bruno** (`oklch(0.42 0.075 45)`): lijn 5, frase.
+Vijf lijnen, elk een groep constructies met een eigen icoon.
+- **Blu** (`oklch(0.46 0.19 262)`): congiuntivo, een vraagteken. Ook de focusrand.
+- **Lilla** (`oklch(0.75 0.125 322)`): ipotesi, een splitsing.
+- **Giallo** (`oklch(0.86 0.165 92)`): tempi, een klok. Verdund ook de achtergrond van een waarschuwing.
+- **Celeste** (`oklch(0.79 0.095 228)`): pronomi, een verwisseling.
+- **Bruno** (`oklch(0.42 0.075 45)`): frase, een schakel.
 
 ### Tertiary
 - **Goed** (`oklch(0.52 0.135 152)`) en **Fout** (`oklch(0.53 0.2 27)`), met hun tinten voor vlakken.
@@ -224,7 +224,9 @@ Vijf lijnen, elk een groep constructies. Het nummer op het bord hoort erbij.
 
 ### Named Rules
 
-**The Line Rule.** Een kleurvlak zegt op welke lijn je zit, en niets anders. Staat er een lijnkleur, dan staat het teken erbij (P, L, R, C of 1 tot en met 5).
+**The Line Rule.** Een kleurvlak zegt op welke lijn je zit, en niets anders. Staat er een lijnkleur, dan staat het icoon van die lijn erbij.
+
+**The Icon Rule.** In een cirkel staat een icoon, nooit een letter of een cijfer. Een letter in een cirkel leest als een profiel zonder foto. De iconen staan op één plek, in `src/components/tram/lines.ts`.
 
 **The Verdict Rule.** Groen en rood betekenen goed en fout. Er is geen groene of rode lijn, geen groene knop en geen rood accent. Een oordeel heeft altijd ook een woord.
 
@@ -278,8 +280,17 @@ De reeks op klapcijfers en zeven vakjes voor de week. Een geoefende dag krijgt e
 ### Line map
 Haltes als cirkels op een dikke lijn (9px). Gevuld is gedaan, open is nog te gaan. De haltenaam is een link over de volle breedte.
 
-### Ring
-De woordenlijn als gesloten achthoek in Arancio, met vierentwintig haltes: gevuld is deze ronde gedaan, open komt nog, en de tram staat bij de volgende. In het midden staan de naam van die halte en de knop. Op Vandaag wordt de ring een strook van vierentwintig streepjes, op Grammatica ligt hij om de vijf lijnen heen, op het eindscherm schuift de tram één halte op. Overal dezelfde ring, overal dezelfde stand.
+### Ride board
+Het vertrek op Vandaag. Het hele bord is de knop: Arancio, twee regels tekst en een ronde pijl. Er staat niet bij wat erin zit of hoe lang het duurt. Na de rit wordt het een wit bord met een vinkje, "Gereden. Nog een rit?".
+
+### Tiles
+Vier witte tegels van gelijke maat, twee aan twee, elk helemaal aan te tikken. Bovenaan het icoon in de kleur van de lijn, eronder de naam en één regel. Nooit meer dan vier. Heeft er een niets te bieden, dan komt er een andere voor in de plaats.
+
+### Changing card
+Onder de tegels wisselt één kaart mee. Op de dag van een les en de dag erna: hoeveel je zelf zei, naast je docent. Op andere dagen: je thema's, met de zwakste om meteen te oefenen.
+
+### Theme ring
+Vierentwintig vakken, één per thema. Hoe voller het vak, hoe groter het deel dat je nu naar schatting kent. In het midden het totaal. Op Woorden kun je een vak aantikken; de lijst eronder zegt hetzelfde in woorden.
 
 ### Station
 De tussenhalte in een rit. Bovenaan op het lijnbord wat het stuk opleverde, met de rit als spoor: een stip per stuk, de tram waar je bent. Eronder de naam van het volgende stuk en hoe lang het duurt. "Rijd door" is de volle knop, "Stap uit" de stille. Geen aftelling en geen aansporing.
@@ -296,8 +307,11 @@ Sheet met een binnenrand van 2px, die bij focus 3px en vol Ink wordt. Onder een 
 ### Verdict
 Komt van onderen op, in de tint van goed of fout, met een woord, het juiste antwoord en in één zin waarom.
 
+### Level scale
+Negen stappen van A1 tot C2, met een smalle plus waar het raamwerk er een kent. Wat waarschijnlijk is, is Ink. Eronder staat per onderdeel waarop de schatting rust, en wat er nog niet gemeten is.
+
 ### Charts
-Staven op één as, 4px afgeronde top, één kleur per grafiek. Prognose is een open staaf. Bij elke grafiek hoort een tabel, achter "Toon als tabel". Te weinig metingen: geen staaf maar een zin.
+Staven op één as, 4px afgeronde top, één kleur per grafiek. Jij en je docent samen: Tramgroen naast Steel, met het percentage erachter. Een trendlijn is gestippeld en begint bij vier lessen; is het verschil kleiner dan een tiende, dan heet het gelijk. Prognose is een open staaf. Bij elke grafiek hoort een tabel, achter "Toon als tabel". Te weinig metingen: geen staaf maar een zin.
 
 ### Navigation
 Vijf bestemmingen onderaan op de telefoon, links op een scherm vanaf 1024px. Het menu zit rechtsboven, op een breed scherm in de balk.
@@ -305,8 +319,8 @@ Vijf bestemmingen onderaan op de telefoon, links op een scherm vanaf 1024px. Het
 ## 6. Do's and Don'ts
 
 ### Do:
-- **Do** één halte groot en gekleurd maken op Vandaag, en de rest als regel eronder.
-- **Do** elk lijnvlak zijn teken geven, zodat het ook zonder kleur klopt.
+- **Do** één ding groot en gekleurd maken op Vandaag, en de rest als witte tegel eronder.
+- **Do** elk lijnvlak zijn icoon geven, zodat het ook zonder kleur klopt.
 - **Do** `lang="it"` zetten op alles wat Italiaans is.
 - **Do** controleren op 320, 390 en 1280 pixels breed, en met het toetsenbord open.
 - **Do** zeggen wat er mist als iets niet werkt, met de knop die het oplost.
@@ -314,6 +328,8 @@ Vijf bestemmingen onderaan op de telefoon, links op een scherm vanaf 1024px. Het
 
 ### Don't:
 - **Don't** groen of rood gebruiken voor iets anders dan goed en fout.
+- **Don't** letters of cijfers in een cirkel zetten.
+- **Don't** op Vandaag uitleggen wat er in de rit zit.
 - **Don't** een lijnkleur gebruiken als versiering of als achtergrond van een gewone kaart.
 - **Don't** confetti, muntjes, levens, ranglijsten of een mascotte toevoegen.
 - **Don't** een gemiste dag inwrijven. Zeg wat het kaartje nu doet.

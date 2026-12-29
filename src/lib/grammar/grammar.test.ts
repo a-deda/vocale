@@ -8,10 +8,12 @@ import { check } from './match';
 import { rankConstructions } from './priority';
 import { gradeForShare, progressOf, reviewConstruction } from './schedule';
 import {
-  buildDeepLesson, buildLessonReview, buildMix, buildShortLesson, byNeed, countExercises, historyOf, isFixed, minutesFor,
+  buildDeepLesson, buildLessonReview, buildLevelCheck, buildMix, buildShortLesson, byNeed, countExercises, historyOf, isFixed,
+  minutesFor, openPoints, pickForTopic,
 } from './session';
 import type { GrammarLog } from './types';
 import { isPlayable } from './validate';
+import { construction, CONSTRUCTIONS } from './constructions';
 
 const TODAY = '2026-12-24';
 const rng = () => 0.42;
@@ -336,14 +338,15 @@ describe('lessen samenstellen', () => {
     expect(plan.stages.map(s => s.id)).toEqual(['uitleg', 'vorm', 'gebruik', 'vertalen', 'les', 'door-elkaar', 'schrijven']);
   });
 
-  it('laat een lesfout vallen zodra die twee dagen goed ging', () => {
+  it('laat een lesfout vallen zodra die drie dagen goed ging', () => {
     const items = allLessonExercises([parseLesson(row())!]);
     const id = items[0].id;
     const logs = [
+      log({ exerciseId: id, answeredAt: '2026-12-18T10:00:00' }),
       log({ exerciseId: id, answeredAt: '2026-12-19T10:00:00' }),
       log({ exerciseId: id, answeredAt: '2026-12-20T10:00:00' }),
     ];
-    expect(isFixed(historyOf(logs.slice(0, 1)), id)).toBe(false);
+    expect(isFixed(historyOf(logs.slice(0, 2)), id)).toBe(false);
     expect(isFixed(historyOf(logs), id)).toBe(true);
     const plan = buildLessonReview(items, pool, logs, rng);
     expect(plan.stages[0].exercises.some(e => e.id === id)).toBe(false);
@@ -368,5 +371,58 @@ describe('lessen samenstellen', () => {
     const items = buildMix(['ci_ne', 'futuro', 'gerundio'], { pool, logs: [], rng }).stages[0].exercises;
     expect(items).toHaveLength(10);
     for (let i = 1; i < 9; i++) expect(items[i].construction).not.toBe(items[i - 1].construction);
+  });
+});
+
+describe('grammatica in de rit van vandaag', () => {
+  it('neemt een paar vragen over één onderwerp, van makkelijk naar moeilijk', () => {
+    for (const first of [true, false]) {
+      const items = pickForTopic('futuro', { pool: BANK_EXERCISES, logs: [], rng }, 6, first);
+      expect(items).toHaveLength(6);
+      expect(new Set(items.map(e => e.id)).size).toBe(6);
+      expect(items.every(e => e.construction === 'futuro')).toBe(true);
+    }
+  });
+
+  it('zet lespunten van de laatste les voorop, één vraag per fout', () => {
+    const errors = [{ said: 'Ho andato al mare ieri', correct: 'Sono andato al mare ieri', explanation: '', category: 'hulpwerkwoord', construction: 'passato_prossimo' }];
+    const old = parseLesson(row({ id: 'oud', started_at: '2026-11-01T18:00:00', analysis: { errors } }))!;
+    const last = parseLesson(row({ id: 'nieuw' }))!;
+    const items = allLessonExercises([last, old]);
+    const fresh = [...last.errors, ...last.avoided].length;
+    for (const [lesson, first] of [[last, 0], [old, fresh]] as const) {
+      const keys = new Set([...lesson.errors, ...lesson.avoided].map(e => e.key));
+      const points = openPoints(items, keys, [], TODAY, rng);
+      expect(points).toHaveLength(fresh + 1);
+      expect(points.findIndex(e => e.id.includes(old.errors[0].key))).toBe(first ? 0 : fresh);
+    }
+  });
+
+  it('vraagt een lespunt niet twee keer op één dag, en laat het los na drie goede dagen', () => {
+    const lesson = parseLesson(row())!;
+    const items = allLessonExercises([lesson]);
+    const [point] = openPoints(items, new Set(), [], TODAY, rng);
+    const right = (day: string) => log({ exerciseId: point.id, answeredAt: `${day}T10:00:00` });
+    const has = (logs: GrammarLog[], today = TODAY) => openPoints(items, new Set(), logs, today, rng).some(e => e.id === point.id);
+    expect(has([right(TODAY)])).toBe(false);
+    expect(has(['2026-12-20', '2026-12-21', '2026-12-22'].map(right))).toBe(false);
+  });
+});
+
+describe('het niveau meten', () => {
+  it('stelt over elk onderwerp één vraag zonder keuzes, van A2 naar B2', () => {
+    const ids = CONSTRUCTIONS.map(c => c.id);
+    const plan = buildLevelCheck(ids, { pool: BANK_EXERCISES, logs: [], rng: Math.random });
+    const [{ exercises }] = plan.stages;
+    expect(exercises.map(e => e.construction).sort()).toEqual([...ids].sort());
+    expect(exercises.some(e => e.kind === 'choose' || e.kind === 'order')).toBe(false);
+    const levels = exercises.map(e => construction(e.construction!).level);
+    expect(levels).toEqual([...levels].sort());
+  });
+
+  it('kiest de vraag die je het langst niet zag', () => {
+    const pool = BANK_EXERCISES.filter(e => e.construction === 'futuro' && ['gap', 'transform', 'translate'].includes(e.kind));
+    const logs = pool.slice(1).map(e => log({ exerciseId: e.id, construction: 'futuro' }));
+    expect(buildLevelCheck(['futuro'], { pool, logs, rng: Math.random }).stages[0].exercises[0].id).toBe(pool[0].id);
   });
 });

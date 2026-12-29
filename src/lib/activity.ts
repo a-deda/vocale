@@ -27,6 +27,9 @@ export interface Bar {
   words: number;
   grammar: number;
   minutes: number;
+  /** Dezelfde minuten, gesplitst en niet afgerond. */
+  wordMinutes: number;
+  grammarMinutes: number;
   current: boolean;
 }
 
@@ -42,11 +45,15 @@ function fill(sessions: StudySession[], bars: Bar[], keyOf: (day: string) => str
   for (const s of sessions) {
     const bar = byKey.get(keyOf(dayKeyOf(s.date)));
     if (!bar) continue;
-    if (kindOf(s) === 'words') bar.words += s.wordsStudied;
-    else bar.grammar += s.wordsStudied;
-    bar.minutes += minutesOf(s);
+    if (kindOf(s) === 'words') {
+      bar.words += s.wordsStudied;
+      bar.wordMinutes += minutesOf(s);
+    } else {
+      bar.grammar += s.wordsStudied;
+      bar.grammarMinutes += minutesOf(s);
+    }
   }
-  for (const b of bars) b.minutes = Math.round(b.minutes);
+  for (const b of bars) b.minutes = Math.round(b.wordMinutes + b.grammarMinutes);
   return bars;
 }
 
@@ -55,7 +62,7 @@ export function perDay(sessions: StudySession[], today: string, days = 14): Bar[
     const key = addDays(today, i - days + 1);
     return {
       key, label: WEEKDAYS_NL_SHORT[weekdayIndex(key)], title: key === today ? 'vandaag' : dateShort(key),
-      words: 0, grammar: 0, minutes: 0, current: key === today,
+      words: 0, grammar: 0, minutes: 0, wordMinutes: 0, grammarMinutes: 0, current: key === today,
     };
   });
   return fill(sessions, bars, d => d);
@@ -67,7 +74,7 @@ export function perWeek(sessions: StudySession[], today: string, weeks = 12): Ba
     const key = addDays(current, (i - weeks + 1) * 7);
     return {
       key, label: dateShort(key).split(' ')[0], title: `week van ${dateShort(key)}`,
-      words: 0, grammar: 0, minutes: 0, current: key === current,
+      words: 0, grammar: 0, minutes: 0, wordMinutes: 0, grammarMinutes: 0, current: key === current,
     };
   });
   return fill(sessions, bars, weekStart);

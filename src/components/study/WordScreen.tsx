@@ -8,7 +8,7 @@ export interface SessionFrame {
   position: number;
   total: number;
   onClose: () => void;
-  /** De halte waar je naartoe rijdt, of de vorm van dit stuk. */
+  /** Het thema van deze rit, of de vorm van dit stuk. */
   stop?: string;
   stopLang?: string;
 }

@@ -2,8 +2,8 @@ import { daysBetween, retrievabilityToday, startingState, wordDue } from '@/lib/
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import type { Exercise } from '@/lib/grammar/types';
 import type { Word } from '@/types/word';
-import { composeRide, MIN_RIDE, sameSentence, shuffle } from './ride';
-import type { Card, RideWord, States } from './ride';
+import { composeRide, doneOn, MIN_RIDE, pickAmong, pickDay, sameSentence, shuffle } from './ride';
+import type { Card, PickInput, RideWord, States } from './ride';
 import type { Seen } from './seen';
 import type { SentenceRow } from './sentence';
 
@@ -11,88 +11,82 @@ import type { SentenceRow } from './sentence';
  * De tussenhaltes van een rit.
  *
  * Een rit bestaat uit stukken van een minuut of drie, elk in een andere vorm. Na
- * elk stuk mag je uitstappen of doorrijden. Het eerste stuk is altijd de halte in
- * zinnen; dat telt voor de ring en voor je reeks. De rest is meegenomen.
+ * elk stuk mag je uitstappen of doorrijden. De rit van vandaag mengt alles:
+ * woorden, wat er in je les misging en één onderwerp uit de grammatica. Wie op
+ * één ding wil oefenen, kiest zelf een van de andere ritten.
  */
-
-/** ring = naar de volgende halte · de andere drie kies je zelf */
-export type RideKind = 'ring' | 'snel' | 'struikel' | 'woord';
 
 /**
- * zinnen    de woorden van de halte, op hun plek in een zin
- * snel      losse woorden van alle haltes, zonder knop en zonder pauze
- * struikel  woorden die steeds misgaan: eerst los, dan in een zin
- * rangeren  de rest van de halte, daarna zinnen op volgorde zetten
- * woord     één woord op een paar manieren
+ * dag       de rit van vandaag, alles door elkaar
+ * les       fouten en woorden uit de laatste les
+ * thema     de woorden van één thema
+ * snel      losse woorden, zonder knop en zonder pauze
+ * struikel  woorden die steeds misgaan
+ * woord     één woord
  */
-export type LegForm = 'zinnen' | 'snel' | 'struikel' | 'rangeren' | 'woord';
+export type RideKind = 'dag' | 'les' | 'thema' | 'snel' | 'struikel' | 'woord';
+
+/**
+ * zinnen      woorden op hun plek in een zin
+ * rangeren    hetzelfde, en daarna zinnen op volgorde zetten
+ * snel        losse woorden, meteen door
+ * struikel    eerst los, dan in een zin
+ * grammatica  oefeningen over één onderwerp
+ * woord       één woord op een paar manieren
+ */
+export type LegForm = 'zinnen' | 'rangeren' | 'snel' | 'struikel' | 'grammatica' | 'woord';
 
 export interface Leg {
   form: LegForm;
   cards: Card[];
-  shunting: Exercise[];
+  /** Oefeningen tussen de woorden door. */
+  between: Exercise[];
+  /** Oefeningen na de woorden. */
+  after: Exercise[];
+  /** Bij grammatica: waar het over gaat, en of je het voor het eerst ziet. */
+  topic?: { id: ConstructionId; first: boolean };
 }
 
-/** Zoveel woorden van de halte in het eerste stuk, als er meer volgt. */
-const FIRST = 12;
-/** Tot hier knippen we niet: een staartje van twee woorden is geen tussenhalte. */
-const UNCUT = 16;
+/** Langer dan dit wordt een stuk in tweeën geknipt. */
 const CHUNK = 14;
 export const QUICK_SIZE = 25;
 export const STUMBLE_SIZE = 8;
 const MIN_QUICK = 10;
 const MIN_STUMBLE = 4;
-const WAGONS = 4;
+const WAGONS = 2;
 /** Een eigen snelrit is ongeveer een kwartier. */
 const MAX_LEGS = 5;
+/** Woorden en lespunten in één stuk van een rit over je les. */
+const LESSON_WORDS = 8;
+const LESSON_LEGS = 3;
+
+/** Zoveel lespunten rijden er mee in de dagrit: vier in het eerste stuk, twee later. */
+const POINTS_FIRST = 4;
+const POINTS_MORE = 2;
+export const DAY_POINTS = POINTS_FIRST + POINTS_MORE;
+/** En in een rit over je les, per stuk. */
+const LESSON_POINTS = 5;
+export const RIDE_POINTS = LESSON_POINTS * LESSON_LEGS;
+/** Zoveel oefeningen telt het stukje grammatica. */
+export const GRAMMAR_SIZE = 6;
 
 /** Onder deze kans is het geen kwestie van even ophalen meer; zo'n woord heeft een zin nodig. */
 const QUICK_RECALL = 0.7;
 
-export interface LegPlan {
-  form: LegForm;
-  size: number;
-}
-
 /** Seconden per woord, herkansingen meegerekend. Een struikelwoord komt twee keer langs. */
-const SECONDS: Record<LegForm, number> = { zinnen: 14, rangeren: 14, snel: 7, struikel: 20, woord: 14 };
-const SECONDS_PER_WAGON = 15;
-
-export const legMinutes = ({ form, size }: LegPlan): number =>
-  Math.max(1, Math.round((size * SECONDS[form] + (form === 'rangeren' ? WAGONS * SECONDS_PER_WAGON : 0)) / 60));
+const SECONDS: Record<LegForm, number> = { zinnen: 14, rangeren: 14, snel: 7, struikel: 20, grammatica: 0, woord: 14 };
+const secondsFor = (e: Exercise): number => (e.source === 'words' ? 15 : 25);
 
 /** Zoveel woorden komen er in dit stuk langs; een struikelwoord telt één keer. */
 export const legWords = (leg: Leg): number => new Set(leg.cards.map(c => c.cardId)).size;
 
-/** Welke stukken er komen. De volgorde wisselt per dag, twee keer dezelfde vorm achter elkaar liever niet. */
-export function timetable({ halt, quick, stumble, today }: {
-  /** Woorden van de halte, losse woorden en struikelwoorden die klaarstaan. */
-  halt: number; quick: number; stumble: number; today: string;
-}): LegPlan[] {
-  if (halt === 0) return [];
-  const first = halt <= UNCUT ? halt : FIRST;
-  const rest = halt - first;
-  const parts = Math.ceil(rest / CHUNK);
-  const waiting: Record<'halte' | 'snel' | 'struikel', LegPlan[]> = {
-    halte: Array.from({ length: parts }, (_, i) => ({ form: 'rangeren' as const, size: Math.floor((rest + parts - 1 - i) / parts) })),
-    snel: [quick, quick - QUICK_SIZE].filter(n => n >= MIN_QUICK).map(n => ({ form: 'snel' as const, size: Math.min(QUICK_SIZE, n) })),
-    struikel: stumble >= MIN_STUMBLE ? [{ form: 'struikel', size: Math.min(STUMBLE_SIZE, stumble) }] : [],
-  };
-  const order = daysBetween('2026-01-01', today) % 2
-    ? ['snel', 'halte', 'struikel'] as const
-    : ['struikel', 'snel', 'halte'] as const;
+export const legMinutes = (leg: Leg): number => Math.max(1, Math.round(
+  (legWords(leg) * SECONDS[leg.form] + [...leg.between, ...leg.after].reduce((n, e) => n + secondsFor(e), 0)) / 60,
+));
 
-  const legs: LegPlan[] = [{ form: 'zinnen', size: first }];
-  for (let misses = 0, i = 0; misses < order.length; i++) {
-    const next = waiting[order[i % order.length]].shift();
-    if (next) legs.push(next);
-    misses = next ? 0 : misses + 1;
-  }
-  return legs;
-}
+/** Hoe lang een los stuk van zoveel woorden duurt, voor op een knop. */
+export const minutesFor = (form: LegForm, words: number): number => Math.max(1, Math.round((words * SECONDS[form]) / 60));
 
-const dayOf = (timestamp: string | null | undefined): string | null => timestamp?.split('T')[0] ?? null;
-const doneOn = (states: States, day: string): boolean => dayOf(states.typed_nl_it?.lastReviewedAt) === day;
 const recallOf = (states: States, today: string): number =>
   retrievabilityToday(startingState(states, 'typed_nl_it'), today) ?? 0;
 
@@ -130,53 +124,106 @@ export function pickQuick({ words, states, today, exclude, atLeast = 0 }: Pool &
   return ready.map(item => item.id);
 }
 
-/**
- * Wat er naast de halte klaarstaat voor deze rit. Geen woord komt in twee
- * stukken voor: wie al naar de halte meerijdt, hoeft niet ook nog in de snelrit.
- */
-export function besides({ words, states, today, picked, stumbles }: Pool & { picked: RideWord[]; stumbles: string[] }) {
-  const known = new Set(words.map(w => w.id));
-  const aboard = new Set(picked.map(p => p.cardId));
-  const hard = stumbles
-    .filter(id => known.has(id) && !aboard.has(id) && !doneOn(states[id] ?? {}, today))
-    .slice(0, STUMBLE_SIZE);
-  return { hard, quick: pickQuick({ words, states, today, exclude: new Set([...aboard, ...hard]) }) };
-}
-
 const typed = (id: string, over: Partial<Card> = {}): Card => ({ cardId: id, mode: 'typed_nl_it', dueDate: null, ...over });
 
-export interface PlanInput extends Pool {
+export interface PlanInput extends PickInput {
   kind: RideKind;
-  /** Wie er meerijdt naar de halte. */
-  picked: RideWord[];
   /** Id's van je struikelwoorden, de lastigste eerst. */
   stumbles: string[];
+  /** Wat er in je lessen misging en nog niet vastzit, het nuttigste eerst. */
+  points?: Exercise[];
+  /** Het onderwerp van vandaag met zijn oefeningen. `waits`: het is al een paar ritten overgeslagen. */
+  grammar?: { id: ConstructionId; first: boolean; waits: boolean; exercises: Exercise[] } | null;
+  /** Bij `thema`. */
+  theme?: string;
   /** Bij `woord`: om welk woord het gaat. */
   wordId?: string;
   sentences: SentenceRow[];
   seen: Seen;
-  topic?: ConstructionId | null;
   rng?: () => number;
+}
+
+type Slot = 'snel' | 'rangeren' | 'struikel' | 'grammatica';
+
+/** De volgorde na het eerste stuk. Wisselt per dag, en wat te lang bleef liggen gaat voor. */
+function orderFor(today: string, grammarWaits: boolean): Slot[] {
+  if (grammarWaits) return ['grammatica', 'snel', 'rangeren', 'struikel'];
+  return daysBetween('2026-01-01', today) % 2
+    ? ['snel', 'rangeren', 'grammatica', 'struikel']
+    : ['struikel', 'snel', 'grammatica', 'rangeren'];
 }
 
 /** Een hele rit, stuk voor stuk. De eerste vorm rijdt meteen; de rest ligt klaar. */
 export function planRide(input: PlanInput): Leg[] {
-  const { kind, words, states, today, stumbles, picked, sentences, seen, topic, rng = Math.random } = input;
+  const { kind, words, states, today, stumbles, points = [], grammar = null, sentences, seen, rng = Math.random } = input;
   const known = new Set(words.map(w => w.id));
-  const compose = (ids: RideWord[], rows = sentences, wagonLimit = 0) =>
-    composeRide({ picked: ids, sentences: rows, known, seen, today, topic, wagonLimit, rng });
-  const asRideWord = (id: string): RideWord => {
-    const state = states[id] ?? {};
-    const fresh = wordDue(state, today) === null;
-    return { cardId: id, mode: fresh ? 'mc' : 'typed_nl_it', dueDate: null, why: fresh ? 'nieuw' : 'halte', recall: recallOf(state, today) };
-  };
+  const usedSentences = new Set<string>();
 
-  const quickLeg = (ids: string[]): Leg => ({ form: 'snel', cards: shuffle(ids, rng).map(id => typed(id, { quick: true })), shunting: [] });
+  /** Woorden aan zinnen koppelen. Een zin komt in één rit maar één keer langs. */
+  const compose = (picked: RideWord[], rows = sentences) => {
+    const ride = composeRide({
+      picked, known, seen, today, topic: grammar?.id, wagonLimit: Infinity, rng,
+      sentences: rows.filter(r => !usedSentences.has(r.id)),
+    });
+    for (const c of ride.cards) if (c.stage) usedSentences.add(c.stage.sentence.id);
+    return ride;
+  };
+  const asRideWord = (id: string): RideWord => ({ cardId: id, mode: 'typed_nl_it', dueDate: null, recall: recallOf(states[id] ?? {}, today) });
+
+  const quickLeg = (ids: string[]): Leg => ({ form: 'snel', cards: shuffle(ids, rng).map(id => typed(id, { quick: true })), between: [], after: [] });
   /** Eerst allemaal los, daarna in dezelfde volgorde in een zin: zo zit er steeds een heel rondje tussen. */
   const stumbleLeg = (ids: string[]): Leg => {
-    const staged = compose(ids.map(id => ({ ...asRideWord(id), mode: 'typed_nl_it' }))).cards;
-    return { form: 'struikel', cards: [...staged.map(c => typed(c.cardId)), ...staged], shunting: [] };
+    const staged = compose(ids.map(asRideWord)).cards;
+    return { form: 'struikel', cards: [...staged.map(c => typed(c.cardId)), ...staged], between: [], after: [] };
   };
+  /** Woorden in zinnen, met aan het eind een paar van die zinnen op volgorde. */
+  const sentenceLeg = (picked: RideWord[], wagons: number, between: Exercise[] = []): Leg => {
+    const { cards, shunting } = compose(picked);
+    const after = shunting.slice(0, wagons);
+    return { form: after.length > 0 ? 'rangeren' : 'zinnen', cards, between, after };
+  };
+
+  if (kind === 'dag') {
+    const { first, more } = pickDay(input);
+    const aboard = new Set([...first, ...more].map(w => w.cardId));
+    const hard = stumbles
+      .filter(id => known.has(id) && !aboard.has(id) && !doneOn(states[id] ?? {}, today))
+      .slice(0, STUMBLE_SIZE);
+    const quick = pickQuick({ words, states, today, exclude: new Set([...aboard, ...hard]) }).slice(0, QUICK_SIZE * 2);
+
+    const opening = sentenceLeg(first, more.length > 0 ? 0 : 2, points.slice(0, POINTS_FIRST));
+    const waiting: Record<Slot, Leg[]> = {
+      snel: chunks(quick, QUICK_SIZE, MIN_QUICK).filter(ids => ids.length >= MIN_QUICK).map(quickLeg),
+      rangeren: chunks(more, CHUNK, MIN_RIDE)
+        .map((part, i) => sentenceLeg(part, WAGONS, i === 0 ? points.slice(POINTS_FIRST, DAY_POINTS) : [])),
+      struikel: hard.length >= MIN_STUMBLE ? [stumbleLeg(hard)] : [],
+      grammatica: grammar && grammar.exercises.length > 0
+        ? [{ form: 'grammatica', cards: [], between: [], after: grammar.exercises, topic: { id: grammar.id, first: grammar.first } }]
+        : [],
+    };
+    const order = orderFor(today, !!grammar?.waits);
+    const legs = [opening];
+    while (legs.length < MAX_LEGS && order.some(slot => waiting[slot].length > 0)) {
+      for (const slot of order) {
+        const next = waiting[slot].shift();
+        if (next && legs.length < MAX_LEGS) legs.push(next);
+      }
+    }
+    return legs.filter(hasWork);
+  }
+
+  if (kind === 'les') {
+    const heard = input.heard ?? new Set<string>();
+    const parts = chunks(heard.size > 0 ? pickAmong(input, w => heard.has(w.id)) : [], LESSON_WORDS, MIN_STUMBLE);
+    return Array.from({ length: LESSON_LEGS }, (_, i) => sentenceLeg(
+      parts[i] ?? [], 1, points.slice(i * LESSON_POINTS, (i + 1) * LESSON_POINTS),
+    )).filter(hasWork);
+  }
+
+  if (kind === 'thema') {
+    const picked = pickAmong(input, w => w.category === input.theme);
+    return chunks(picked, CHUNK, MIN_RIDE).map((part, i, all) => sentenceLeg(part, i === all.length - 1 ? WAGONS : 0)).filter(hasWork);
+  }
 
   if (kind === 'snel') {
     const ids = pickQuick({ words, states, today, atLeast: QUICK_SIZE });
@@ -190,52 +237,22 @@ export function planRide(input: PlanInput): Leg[] {
     return chunks(ids.slice(0, STUMBLE_SIZE * MAX_LEGS), STUMBLE_SIZE, MIN_STUMBLE).map(stumbleLeg);
   }
 
-  if (kind === 'woord') {
-    const word = words.find(w => w.id === input.wordId);
-    if (!word) return [];
-    const mates = words
-      .filter(w => w.id !== word.id && wordDue(states[w.id] ?? {}, today) !== null)
-      .map(w => ({ id: w.id, near: w.category === word.category ? 0 : 1, recall: recallOf(states[w.id] ?? {}, today) }))
-      .sort((a, b) => a.near - b.near || a.recall - b.recall)
-      .slice(0, 4).map(m => typed(m.id));
-    const self = asRideWord(word.id);
-    const once = compose([{ ...self, mode: 'typed_nl_it' }]).cards[0];
-    const used = once.stage?.sentence.id;
-    const twice = compose([{ ...self, mode: 'typed_nl_it' }], sentences.filter(s => s.id !== used)).cards[0];
-    // Een nieuw woord maakt eerst kennis; anders haal je het los uit je hoofd.
-    const start = self.mode === 'mc' ? compose([self]).cards[0] : typed(word.id);
-    return [{ form: 'woord', shunting: [], cards: [start, ...mates.slice(0, 2), once, ...mates.slice(2), twice] }];
-  }
-
-  const { hard, quick } = besides({ words, states, today, picked, stumbles });
-  const { cards, shunting } = compose(picked, sentences, Infinity);
-  const plan = timetable({ halt: cards.length, quick: quick.length, stumble: hard.length, today });
-  // Zonder ander stuk om het naartoe te schuiven staat het rangeren aan het eind van de halte zelf.
-  const uncut = !plan.some(leg => leg.form === 'rangeren');
-
-  const queue = [...cards];
-  const singles = shuffle(quick.slice(0, QUICK_SIZE * 2), rng);
-  const wagons = [...shunting];
-  const passed = new Set<string>();
-
-  return plan.map(({ form, size }): Leg => {
-    if (form === 'snel') return quickLeg(singles.splice(0, size));
-    if (form === 'struikel') return stumbleLeg(hard);
-
-    // Een zin met meer open plekken maak je af voordat je kunt uitstappen.
-    let end = Math.min(size, queue.length);
-    while (end < queue.length && sameSentence(queue[end - 1], queue[end])) end++;
-    const mine = queue.splice(0, end);
-    for (const c of mine) if (c.stage) passed.add(`w_${c.stage.sentence.id}`);
-
-    if (uncut) return { form, cards: mine, shunting: wagons.slice(0, mine.length >= MIN_RIDE ? 2 : 1) };
-    if (form === 'zinnen') return { form, cards: mine, shunting: [] };
-    // Alleen zinnen die al langs zijn geweest, anders verklapt de een de ander.
-    const ready = wagons.filter(w => passed.has(w.id)).slice(0, WAGONS);
-    for (const w of ready) wagons.splice(wagons.indexOf(w), 1);
-    return { form: ready.length > 0 ? form : 'zinnen', cards: mine, shunting: ready };
-  }).filter(leg => leg.cards.length > 0);
+  const word = words.find(w => w.id === input.wordId);
+  if (!word) return [];
+  const mates = words
+    .filter(w => w.id !== word.id && wordDue(states[w.id] ?? {}, today) !== null)
+    .map(w => ({ id: w.id, near: w.category === word.category ? 0 : 1, recall: recallOf(states[w.id] ?? {}, today) }))
+    .sort((a, b) => a.near - b.near || a.recall - b.recall)
+    .slice(0, 4).map(m => typed(m.id));
+  const self = asRideWord(word.id);
+  const once = compose([self]).cards[0];
+  const twice = compose([self]).cards[0];
+  // Een nieuw woord maakt eerst kennis; anders haal je het los uit je hoofd.
+  const start = wordDue(states[word.id] ?? {}, today) === null ? compose([{ ...self, mode: 'mc' }]).cards[0] : typed(word.id);
+  return [{ form: 'woord', between: [], after: [], cards: [start, ...mates.slice(0, 2), once, ...mates.slice(2), twice] }];
 }
+
+const hasWork = (leg: Leg): boolean => leg.cards.length + leg.between.length + leg.after.length > 0;
 
 /** Gelijke stukken; een staart die te kort is voor een eigen stuk gaat bij het vorige. */
 function chunks<T>(items: T[], size: number, least: number): T[][] {
@@ -246,4 +263,16 @@ function chunks<T>(items: T[], size: number, least: number): T[][] {
     out[out.length - 1].push(...tail);
   }
   return out;
+}
+
+/** Zoveel woorden moeten er minstens tussen twee oefeningen zitten. */
+const GAP = 3;
+
+/**
+ * Is het na dit woord tijd voor een oefening? Nooit midden in een zin: die maak
+ * je eerst af. `last` is de plek waar de vorige oefening zat, of null.
+ */
+export function timeForExercise(queue: Card[], index: number, last: number | null): boolean {
+  if (index === 0 || sameSentence(queue[index - 1], queue[index])) return false;
+  return last === null || index - last >= GAP;
 }

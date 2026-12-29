@@ -2,7 +2,8 @@ import {
   ANCHOR_DAYS, DESIRED_RETENTION, LAPSED_RETRIEVABILITY, MAX_INTERVAL_DAYS,
   SPEED_SWING, THINK_FAST_MS, THINK_NEUTRAL_MS, THINK_SLOW_MS, W,
 } from '@/lib/fsrs';
-import { MAX_NEW, TRANSFER_SHARE } from '@/lib/ring/ride';
+import { MAX_NEW } from '@/lib/ring/ride';
+import { QUICK_SIZE } from '@/lib/ring/legs';
 import { BackHeader, Label, Screen } from '@/components/vocale/Primitives';
 import { useBack } from '@/lib/use-back';
 
@@ -22,19 +23,20 @@ export default function FsrsParams() {
         </p>
 
         <section>
-          <Label>De ringlijn</Label>
+          <Label>De rit van vandaag</Label>
           <p className="mt-0.5 max-w-[62ch] text-ink-weak">
-            Je woorden wonen op de haltes van een ring. Elke rit doe je één halte, met de zwakste woorden van die plek.
+            Elke rit mengt woorden, fouten uit je lessen en grammatica. De planning bepaalt welke woorden eraan toe zijn; je
+            laatste les bepaalt alleen wat daarvan vooraan staat en in welke zin.
           </p>
           <dl className="mt-3 divide-y divide-hair rounded-sign bg-sheet px-4">
-            <Line label="Woorden van de halte zelf">de rest</Line>
-            <Line label="Overstappers van andere haltes">hooguit {Math.round(TRANSFER_SHARE * 100)}%</Line>
-            <Line label="Nieuwe woorden">hooguit {MAX_NEW}</Line>
+            <Line label="Nieuwe woorden per dag">hooguit {MAX_NEW}</Line>
+            <Line label="Losse woorden in een snelrit">hooguit {QUICK_SIZE}</Line>
+            <Line label="Hetzelfde woord op één dag">één keer</Line>
           </dl>
           <p className="mt-3 max-w-[62ch] text-ink-weak">
-            Overstappers zijn woorden die niet kunnen wachten tot de tram bij hun eigen halte is. Ben je een tijd weg, dan
-            verandert er niets aan de rit: de tram staat waar je uitstapte, en een rit is nooit langer dan anders. Wat je
-            intussen vergat, komt terug zodra zijn halte aan de beurt is.
+            Een woord dat je in de snelrit goed had, komt die dag niet nog eens terug in een zin. Een woord dat alleen in je les
+            viel, telt niet als herhaling: horen is iets anders dan het zelf kunnen zeggen. Ben je een tijd weg, dan verandert er
+            niets aan de rit en is hij nooit langer dan anders.
           </p>
         </section>
 

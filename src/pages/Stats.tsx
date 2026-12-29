@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronRight, Gauge } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useGrammar } from '@/components/GrammarProvider';
 import { useStore } from '@/components/StoreProvider';
 import ActivityChart from '@/components/stats/ActivityChart';
 import AnchorChart from '@/components/stats/AnchorChart';
 import FirstTryChart from '@/components/stats/FirstTryChart';
 import MeterRow from '@/components/stats/MeterRow';
+import Pills from '@/components/stats/Pills';
+import SpeakingStats from '@/components/stats/SpeakingStats';
 import StampCalendar from '@/components/stats/StampCalendar';
 import { EmptyNote, StatBlock } from '@/components/stats/StatBlock';
 import LineBadge from '@/components/tram/LineBadge';
@@ -17,6 +19,10 @@ import StateBar, { STATE_FILL } from '@/components/vocale/StateBar';
 import { firstTryByWeek, perDay, perWeek, tempo, totals } from '@/lib/activity';
 import { dayKeyOf } from '@/lib/dates';
 import { ANCHOR_DAYS } from '@/lib/fsrs';
+import { newlyFixed, refreshed } from '@/lib/progress';
+import { shareKnown } from '@/lib/ring/themes';
+import { rangeText } from '@/lib/level';
+import { useLevel } from '@/lib/use-level';
 import { CONSTRUCTIONS } from '@/lib/grammar/constructions';
 import { accuracyOf } from '@/lib/grammar/priority';
 import { progressOf } from '@/lib/grammar/schedule';
@@ -31,24 +37,45 @@ const TABS = [
   { id: 'ritme', label: 'Ritme' },
   { id: 'woorden', label: 'Woorden' },
   { id: 'grammatica', label: 'Grammatica' },
+  { id: 'spreken', label: 'Spreken' },
 ] as const;
 type Tab = typeof TABS[number]['id'];
 
 /** De cijfers: houd je het vol, wat levert het op, en waar loopt het vast. */
 export default function Stats() {
   const { loading } = useStore();
-  const [tab, setTab] = useState<Tab>('ritme');
+  // In het adres, zodat je er vanaf Vandaag in één keer op uitkomt.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab');
+  const tab: Tab = TABS.find(t => t.id === asked)?.id ?? 'ritme';
 
   return (
     <Screen wide>
       <ScreenHeader title="Cijfers" />
-      <Tabs label="Welke cijfers" className="mb-5 max-w-[520px]" tabs={TABS} value={tab} onChange={id => setTab(id)} panel="cijfers" />
+      <LevelLink />
+      <Tabs label="Welke cijfers" className="mb-5 max-w-[640px]" tabs={TABS} value={tab} onChange={id => setParams({ tab: id }, { replace: true })} panel="cijfers" />
       <div id="cijfers" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {loading
           ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Laden">{[0, 1, 2, 3].map(i => <div key={i} className="h-[240px] animate-pulse rounded-sign bg-press" />)}</div>
-          : tab === 'ritme' ? <Rhythm /> : tab === 'woorden' ? <WordStats /> : <GrammarStats />}
+          : tab === 'ritme' ? <Rhythm /> : tab === 'woorden' ? <WordStats /> : tab === 'grammatica' ? <GrammarStats /> : <SpeakingStats columns={columns} />}
       </div>
     </Screen>
+  );
+}
+
+/** De inschatting van je niveau, op één regel. Het hele verhaal staat op zijn eigen pagina. */
+function LevelLink() {
+  const { range } = useLevel();
+  return (
+    <Link to="/niveau" className="mb-3 flex min-h-[60px] max-w-[640px] items-center gap-3 rounded-sign bg-sheet px-4 py-2 transition-colors duration-150 hover:bg-press">
+      <Gauge className="h-6 w-6 flex-none" strokeWidth={2.2} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="sign block text-lg leading-tight">Je niveau</span>
+        <span className="block text-sm text-ink-weak">{range ? 'naar schatting' : 'laat het inschatten'}</span>
+      </span>
+      {range && <span className="roll text-[28px] leading-none">{rangeText(range)}</span>}
+      <ChevronRight className="h-5 w-5 flex-none text-ink-weak" strokeWidth={2.4} aria-hidden />
+    </Link>
   );
 }
 
@@ -62,6 +89,7 @@ function Rhythm() {
   const { today, streak, weeks, logs } = useGrammar();
   const { recent } = useReviewHistory(reviewLogs);
   const [per, setPer] = useState<'dag' | 'week'>('dag');
+  const [measure, setMeasure] = useState<'minuten' | 'aantal'>('minuten');
 
   const studied = useMemo(() => studiedDays(sessions), [sessions]);
   const deep = useMemo(
@@ -90,17 +118,11 @@ function Rhythm() {
       </StatBlock>
 
       <StatBlock label="Hoeveel je doet">
-        <div className="-mt-1 mb-4 flex gap-2" role="group" aria-label="Per dag of per week">
-          {(['dag', 'week'] as const).map(p => (
-            <button
-              key={p} type="button" aria-pressed={per === p} onClick={() => setPer(p)}
-              className={cn('min-h-[44px] rounded-key px-4 text-sm font-semibold transition-colors duration-150', per === p ? 'bg-ink text-sheet' : 'bg-paper hover:bg-press')}
-            >
-              per {p}
-            </button>
-          ))}
+        <div className="-mt-1 mb-4 flex flex-wrap gap-x-6 gap-y-2">
+          <Pills label="Per dag of per week" value={per} onChange={v => setPer(v)} options={[{ id: 'dag', label: 'per dag' }, { id: 'week', label: 'per week' }]} />
+          <Pills label="Minuten of aantallen" value={measure} onChange={v => setMeasure(v)} options={[{ id: 'minuten', label: 'minuten' }, { id: 'aantal', label: 'aantal' }]} />
         </div>
-        <ActivityChart key={per} bars={bars} unit={per} />
+        <ActivityChart key={per} bars={bars} unit={per} measure={measure} />
       </StatBlock>
 
       <StatBlock label="In één keer goed" note="Van een woord telt per dag alleen de eerste poging.">
@@ -149,15 +171,25 @@ function Row({ label, before, children }: { label: string; before?: number; chil
 
 // ─── WOORDEN ─────────────────────────────────────────────────────────────────
 
+/** De rest staat op Woorden, met de ring erbij. */
+const THEMES_SHOWN = 6;
+
 function WordStats() {
   const { words, sessions, fsrsStates, reviewLogs } = useStore();
-  const { today, lap, stops, known } = useGrammar();
+  const { today, themes, known } = useGrammar();
   const { recent, crossings } = useReviewHistory(reviewLogs);
   const stats = useMemo(
-    () => buildStats(words, fsrsStates, sessions, recent, crossings, today, lap && { lap, stops: stops.map(s => s.key) }),
-    [words, fsrsStates, sessions, recent, crossings, today, lap, stops],
+    () => buildStats(words, fsrsStates, sessions, recent, crossings, today),
+    [words, fsrsStates, sessions, recent, crossings, today],
   );
   const counts = useMemo(() => countStates(words, fsrsStates, today), [words, fsrsStates, today]);
+  const added = useMemo(() => newlyFixed(crossings, today, ANCHOR_DAYS), [crossings, today]);
+  const back = useMemo(
+    () => refreshed({ words, states: fsrsStates, logs: recent, sessions, today }),
+    [words, fsrsStates, recent, sessions, today],
+  );
+
+  const weakest = useMemo(() => [...themes].sort((a, b) => shareKnown(a) - shareKnown(b)).slice(0, THEMES_SHOWN), [themes]);
 
   if (words.length === 0) {
     return (
@@ -180,27 +212,35 @@ function WordStats() {
     <div className={columns}>
       <StatBlock label="Wat je nu kent" note="Naar schatting: de kans dat je een woord nu weet, bij elkaar opgeteld.">
         <p className="mb-4"><span className="roll text-[64px] leading-[0.85]">{Math.round(known.known)}</span> <span className="sign text-xl">van de {known.count} woorden</span></p>
-        {lap && (
-          <>
-            <div className="grid gap-2">
-              {stops.map(s => (
-                <Link key={s.key} to={`/halte/${s.key}`} className="-mx-2 block rounded-key px-2 py-1 transition-colors duration-150 hover:bg-paper">
-                  <MeterRow
-                    label={<span lang="it" className="text-ink">{s.name}</span>} labelWidth={96} valueWidth={56}
-                    share={s.known / s.count} value={`${Math.round(s.known)} / ${s.count}`} fill="bg-arancio"
-                  />
-                </Link>
-              ))}
-            </div>
-            <p className="mt-4 text-ink-weak">
-              Je zit in ronde {lap.number}: {lap.visited.size} van de {lap.size} haltes gehad.
-            </p>
-          </>
+        {themes.length > THEMES_SHOWN && <h3 className="mb-1 text-sm font-semibold">Hier zit de meeste winst</h3>}
+        <div className="grid">
+          {weakest.map(t => (
+            <Link key={t.key} to={`/thema/${t.key}`} className="-mx-2 grid min-h-[44px] items-center rounded-key px-2 transition-colors duration-150 hover:bg-paper">
+              <MeterRow
+                label={<span lang="it" className="text-ink">{t.name}</span>} labelWidth={96} valueWidth={56}
+                share={shareKnown(t)} value={`${Math.round(t.known)} / ${t.count}`} fill="bg-arancio"
+              />
+            </Link>
+          ))}
+        </div>
+        {themes.length > THEMES_SHOWN && (
+          <Link to="/woorden" className="mt-1 inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">Alle {themes.length} thema's</Link>
         )}
       </StatBlock>
 
+      {back && (
+        <StatBlock label="Opgefrist" note="Woorden die door je laatste pauze waren blijven liggen.">
+          <p className="mb-3"><span className="roll text-[64px] leading-[0.85]">{back.done}</span> <span className="sign text-xl">van de {back.total}</span></p>
+          <div className="h-4 overflow-hidden rounded-[4px] bg-press" aria-hidden>
+            <div className="h-full rounded-r-[4px] bg-arancio" style={{ width: `${(back.done / back.total) * 100}%` }} />
+          </div>
+          <p className="mt-3 text-ink-weak">De <Link to="/snelrit" className="font-semibold text-ink underline underline-offset-4">snelrit</Link> haalt ze het snelst weer op.</p>
+        </StatBlock>
+      )}
+
       <StatBlock label="Vast worden" note={`Vast is: je onthoudt het naar schatting langer dan ${ANCHOR_DAYS} dagen.`}>
         <p className="mb-4"><span className="roll text-[64px] leading-[0.85]">{vast}</span> <span className="sign text-xl">{vast === 1 ? 'woord' : 'woorden'} vast</span></p>
+        {added > 0 && <p className="-mt-2 mb-4"><b>{added} erbij</b> in de laatste zeven dagen.</p>}
         {nothingYet
           ? <EmptyNote title="Nog niets gemeten." body="Na je eerste lessen staat hier per maand hoeveel woorden vast werden." />
           : <AnchorChart points={points} />}

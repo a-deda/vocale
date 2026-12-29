@@ -3,9 +3,10 @@ import { addDays } from '@/lib/fsrs';
 import type { FsrsState } from '@/lib/fsrs';
 import type { Word } from '@/types/word';
 import { judgeLoose, mentions, typedOut } from './judge';
-import { besides, legMinutes, pickQuick, planRide, QUICK_SIZE, STUMBLE_SIZE, timetable } from './legs';
+import { DAY_POINTS, legMinutes, pickQuick, planRide, QUICK_SIZE, STUMBLE_SIZE, timeForExercise } from './legs';
 import type { Leg, PlanInput } from './legs';
-import { pickWords } from './ride';
+import type { Exercise } from '@/lib/grammar/types';
+import { FIRST } from './ride';
 import type { SentenceRow } from './sentence';
 import { errorDaysOf, stumblingWords } from './stumbles';
 
@@ -33,93 +34,145 @@ const row = (id: string, ids: string[]): SentenceRow => ({
 });
 
 const STOPS = ['casa', 'cucina', 'strada', 'viaggi'];
-/** Een lijst zoals een echte: veel vervallen, verdeeld over haltes. */
+/** Een lijst zoals een echte: veel vervallen, verdeeld over thema's. */
 const words = Array.from({ length: 240 }, (_, i) => word(`w${i}`, STOPS[i % STOPS.length]));
 const states = Object.fromEntries(words.map((w, i) => [w.id, typed(20 + (i % 40), 25 + (i % 60))]));
 const sentences = Array.from({ length: 120 }, (_, i) => row(`z${i}`, [`w${i * 2}`, `w${(i * 2 + 4) % 240}`]));
-const picked = pickWords({ words, states, today: TODAY, goal: 24, stop: 'casa', lapSize: 24 });
+const exercise = (id: string, over: Partial<Exercise> = {}): Exercise => ({
+  id, construction: 'futuro', kind: 'gap', source: 'bank', prompt: 'Domani ___ .', answer: 'andrò', accept: ['andrò'], ...over,
+} as Exercise);
+const points = Array.from({ length: 20 }, (_, i) => exercise(`l_punt${i}_a`, { source: 'lesson' }));
+const grammar = { id: 'futuro' as const, first: false, waits: false, exercises: Array.from({ length: 6 }, (_, i) => exercise(`f${i}`)) };
+/** Een derde van je lijst viel in de les. */
+const heard = new Set(words.filter((_, i) => i % 3 === 0).map(w => w.id));
 const plan = (over: Partial<PlanInput> = {}): Leg[] => planRide({
-  kind: 'ring', words, states, today: TODAY, picked, stumbles: words.slice(100, 112).map(w => w.id),
-  sentences, seen: {}, rng: seeded(), ...over,
+  kind: 'dag', words, states, today: TODAY, goal: 24, stumbles: words.slice(100, 112).map(w => w.id),
+  points: points.slice(0, DAY_POINTS), grammar, heard, sentences, seen: {}, rng: seeded(), ...over,
 });
 const ids = (leg: Leg) => [...new Set(leg.cards.map(c => c.cardId))];
+const forms = (legs: Leg[]) => legs.map(l => l.form);
 
-describe('de dienstregeling', () => {
-  it('begint bij de halte en geeft op een gewone dag een kwartier in vijf stukken', () => {
-    const legs = timetable({ halt: 24, quick: 200, stumble: 8, today: TODAY });
-    expect(legs[0]).toEqual({ form: 'zinnen', size: 12 });
+describe('de rit van vandaag', () => {
+  it('mengt alles, en duurt met vijf stukken een kwartier', () => {
+    const legs = plan();
     expect(legs).toHaveLength(5);
-    expect(legs.map(l => l.form).sort()).toEqual(['rangeren', 'snel', 'snel', 'struikel', 'zinnen']);
+    expect(new Set(forms(legs))).toEqual(new Set(['zinnen', 'snel', 'rangeren', 'grammatica', 'struikel']));
     const minutes = legs.map(legMinutes);
-    for (const m of minutes) expect(m).toBeLessThanOrEqual(4);
+    for (const m of minutes) expect(m).toBeLessThanOrEqual(5);
     expect(minutes.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(12);
-    expect(minutes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(17);
+    expect(minutes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(18);
   });
 
-  it('wisselt per dag van volgorde, en zet twee snelritten nooit achter elkaar als er iets tussen kan', () => {
-    const at = (day: string) => timetable({ halt: 24, quick: 200, stumble: 8, today: day }).map(l => l.form);
-    expect(at(TODAY)).not.toEqual(at(TOMORROW));
-    for (const day of [TODAY, TOMORROW]) {
-      const forms = at(day);
-      expect(forms.some((f, i) => f === 'snel' && forms[i + 1] === 'snel')).toBe(false);
+  it('begint altijd met iets uit je les: woorden die vielen, met je fouten ertussen', () => {
+    const [first] = plan();
+    expect(first.form).toBe('zinnen');
+    expect(ids(first)).toHaveLength(FIRST);
+    expect(ids(first).every(id => heard.has(id))).toBe(true);
+    expect(first.between.map(e => e.id)).toEqual(points.slice(0, 4).map(e => e.id));
+  });
+
+  it('wisselt per dag van volgorde, en haalt grammatica naar voren als die te lang bleef liggen', () => {
+    expect(forms(plan())).not.toEqual(forms(plan({ today: TOMORROW })));
+    for (const today of [TODAY, TOMORROW]) {
+      expect(forms(plan({ today, grammar: { ...grammar, waits: true } }))[1]).toBe('grammatica');
     }
   });
 
-  it('laat weg waar te weinig woorden voor zijn', () => {
-    expect(timetable({ halt: 16, quick: 9, stumble: 3, today: TODAY })).toEqual([{ form: 'zinnen', size: 16 }]);
-    expect(timetable({ halt: 0, quick: 90, stumble: 8, today: TODAY })).toEqual([]);
-  });
-
-  it('verdeelt een lange halte in gelijke stukken, zonder staartje', () => {
-    const sizes = timetable({ halt: 40, quick: 0, stumble: 0, today: TODAY }).map(l => l.size);
-    expect(sizes).toEqual([12, 14, 14]);
-    expect(timetable({ halt: 27, quick: 0, stumble: 0, today: TODAY }).map(l => l.size)).toEqual([12, 8, 7]);
-  });
-});
-
-describe('een hele rit', () => {
-  it('vraagt geen enkel woord in twee stukken, en brengt iedereen van de halte langs', () => {
+  it('vraagt geen enkel woord in twee stukken', () => {
     for (let seed = 1; seed < 30; seed++) {
-      const legs = plan({ rng: seeded(seed * 131) });
-      const all = legs.flatMap(ids);
+      const all = plan({ rng: seeded(seed * 131) }).flatMap(ids);
       expect(new Set(all).size).toBe(all.length);
-      for (const p of picked) expect(all).toContain(p.cardId);
     }
+  });
+
+  it('slaat over wat je vandaag al deed', () => {
+    const done = new Set(words.slice(0, 60).map(w => w.id));
+    const now = Object.fromEntries(words.map(w => [w.id, done.has(w.id) ? typed(4, 0) : states[w.id]]));
+    for (const id of plan({ states: now }).flatMap(ids)) expect(done.has(id)).toBe(false);
   });
 
   it('knipt nooit midden in een zin', () => {
     for (let seed = 1; seed < 30; seed++) {
-      const legs = plan({ rng: seeded(seed * 977) });
-      for (const leg of legs) {
+      for (const leg of plan({ rng: seeded(seed * 977) })) {
         const last = leg.cards[leg.cards.length - 1];
-        if (last.stage) expect(last.stage.open).toHaveLength(1);
+        if (last?.stage) expect(last.stage.open).toHaveLength(1);
       }
     }
   });
 
-  it('laat alleen zinnen rangeren die al langs zijn geweest', () => {
+  it('laat alleen zinnen rangeren die in hetzelfde stuk langs zijn geweest', () => {
     const legs = plan();
-    const passed = new Set<string>();
-    for (const leg of legs) {
-      if (leg.form === 'zinnen' || leg.form === 'rangeren') {
-        for (const c of leg.cards) if (c.stage) passed.add(`w_${c.stage.sentence.id}`);
-        for (const w of leg.shunting) expect(passed.has(w.id)).toBe(true);
-      }
+    const wagons = legs.filter(l => l.form === 'rangeren');
+    expect(wagons.length).toBeGreaterThan(0);
+    for (const leg of wagons) {
+      const passed = new Set(leg.cards.flatMap(c => (c.stage ? [`w_${c.stage.sentence.id}`] : [])));
+      for (const w of leg.after) expect(passed.has(w.id)).toBe(true);
     }
-    expect(legs.flatMap(l => l.shunting).length).toBeGreaterThan(0);
-    expect(new Set(legs.flatMap(l => l.shunting.map(w => w.id))).size).toBe(legs.flatMap(l => l.shunting).length);
   });
 
-  it('geeft een korte rit in één stuk met het rangeren aan het eind, zoals altijd', () => {
-    const short = pickWords({ words: words.slice(0, 40), states, today: TODAY, goal: 10, stop: 'casa', lapSize: 24 });
-    const legs = plan({ words: words.slice(0, 12), picked: short.filter(p => Number(p.cardId.slice(1)) < 12), stumbles: [] });
+  it('is zonder les, struikelwoorden en grammatica gewoon een rit met woorden', () => {
+    const legs = plan({ points: [], heard: undefined, stumbles: [], grammar: null });
+    expect(legs.length).toBeGreaterThan(2);
+    expect(legs.every(l => l.between.length === 0 && l.form !== 'grammatica')).toBe(true);
+  });
+
+  it('is er ook met alleen grammatica, en is leeg als er echt niets is', () => {
+    expect(forms(plan({ words: [], points: [], stumbles: [] }))).toEqual(['grammatica']);
+    expect(plan({ words: [], points: [], stumbles: [], grammar: null })).toEqual([]);
+  });
+
+  it('knoopt een korte rit in één stuk aan elkaar, met het rangeren aan het eind', () => {
+    const legs = plan({ words: words.slice(0, 12), goal: 10, stumbles: [], points: [], grammar: null });
     expect(legs).toHaveLength(1);
-    expect(legs[0].form).toBe('zinnen');
-    expect(legs[0].shunting.length).toBeGreaterThan(0);
+    expect(legs[0].after.length).toBeGreaterThan(0);
+  });
+});
+
+describe('een oefening tussen de woorden', () => {
+  const free = (n: number) => Array.from({ length: n }, (_, i) => ({ cardId: `w${i}`, mode: 'typed_nl_it' as const, dueDate: null }));
+
+  it('komt nooit als eerste, en laat steeds drie woorden ertussen', () => {
+    const queue = free(9);
+    expect(timeForExercise(queue, 0, null)).toBe(false);
+    expect(timeForExercise(queue, 1, null)).toBe(true);
+    expect(timeForExercise(queue, 3, 1)).toBe(false);
+    expect(timeForExercise(queue, 4, 1)).toBe(true);
+  });
+
+  it('breekt geen zin af waar nog een plek openstaat', () => {
+    for (const leg of plan()) {
+      for (let i = 1; i < leg.cards.length; i++) {
+        const [a, b] = [leg.cards[i - 1], leg.cards[i]];
+        if (a.stage && b.stage && a.stage.sentence.id === b.stage.sentence.id) expect(timeForExercise(leg.cards, i, null)).toBe(false);
+      }
+    }
+  });
+});
+
+describe('een rit over één ding', () => {
+  it('oefent na een les je fouten en de woorden die vielen, en niets anders', () => {
+    const legs = plan({ kind: 'les', points: points.slice(0, 15), grammar: null });
+    expect(legs).toHaveLength(3);
+    expect(legs.flatMap(l => l.between)).toHaveLength(15);
+    expect(legs.flatMap(ids).every(id => heard.has(id))).toBe(true);
+  });
+
+  it('gaat na een les ook zonder woorden of zonder fouten door', () => {
+    expect(plan({ kind: 'les', heard: new Set(), points: points.slice(0, 3), grammar: null })).toHaveLength(1);
+    expect(plan({ kind: 'les', points: [], grammar: null }).length).toBeGreaterThan(0);
+    expect(plan({ kind: 'les', heard: new Set(), points: [], grammar: null })).toEqual([]);
+  });
+
+  it('houdt een thema zuiver', () => {
+    const legs = plan({ kind: 'thema', theme: 'strada', grammar: null, points: [] });
+    const all = legs.flatMap(ids);
+    expect(all).toHaveLength(24);
+    expect(all.every(id => words.find(w => w.id === id)!.category === 'strada')).toBe(true);
+    expect(plan({ kind: 'thema', theme: 'teatro', grammar: null, points: [] })).toEqual([]);
   });
 
   it('laat struikelwoorden eerst allemaal los langskomen en dan in een zin', () => {
-    const leg = plan().find(l => l.form === 'struikel')!;
+    const [leg] = plan({ kind: 'struikel', grammar: null, points: [] });
     const n = leg.cards.length / 2;
     expect(n).toBe(STUMBLE_SIZE);
     expect(leg.cards.slice(0, n).every(c => !c.stage)).toBe(true);
@@ -145,13 +198,6 @@ describe('de snelrit', () => {
       expect(leg.cards.every(c => c.quick && !c.stage)).toBe(true);
     }
     expect(new Set(legs.flatMap(ids)).size).toBe(QUICK_SIZE * 5);
-  });
-
-  it('slaat over wie al meerijdt naar de halte', () => {
-    const { quick, hard } = besides({ words, states, today: TODAY, picked, stumbles: [picked[0].cardId, 'w101'] });
-    expect(hard).toEqual(['w101']);
-    for (const p of picked) expect(quick).not.toContain(p.cardId);
-    expect(quick).not.toContain('w101');
   });
 });
 

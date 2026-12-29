@@ -86,6 +86,9 @@ export function judgeGap(
 const forms = (original: string): string[] =>
   stripAnnotations(original).split(/\s*;\s*|\s+\/\s+/).map(f => f.trim()).filter(Boolean);
 
+/** Elke vorm zoals je hem in een gesprek hoort, dus zonder het lidwoord uit je lijst. */
+export const spokenForms = (original: string): string[] => forms(original).map(withoutArticle);
+
 /** Het goede woord, maar met een ander of zonder lidwoord. */
 const sameNoun = (input: string, original: string): boolean => {
   const noun = bare(withoutArticle(input));

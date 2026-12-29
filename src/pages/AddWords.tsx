@@ -204,7 +204,7 @@ export default function AddWords() {
             ))}
           </ul>
           <p className="mt-3 text-sm text-ink-weak">
-            Ze rijden meteen mee. Hun halte en hun zinnen krijgen ze één keer per week; tot die tijd oefen je ze los.
+            Ze rijden meteen mee. Hun thema en hun zinnen krijgen ze één keer per week; tot die tijd oefen je ze los.
           </p>
           <Button className="mt-4" disabled={stillTranslating || saving || readyCount === 0} onClick={() => void confirmAll()}>
             {readyCount === 1 ? '1 woord bewaren' : `${readyCount} woorden bewaren`}
