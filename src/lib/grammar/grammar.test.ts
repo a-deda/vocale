@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { emptyFsrsState } from '@/lib/fsrs';
 import { BANK, BANK_EXERCISES } from './bank';
-import { allLessonExercises, diffWords, exercisesFromMistake, lessonSignals, parseLesson } from './lessons';
+import { diffParts, overlap, recognisable } from './diff';
+import { allLessonExercises, exercisesFromMistake, isClear, lessonSignals, parseLesson } from './lessons';
+import type { Mistake } from './lessons';
 import { check } from './match';
 import { rankConstructions } from './priority';
 import { gradeForShare, progressOf, reviewConstruction } from './schedule';
@@ -23,7 +25,7 @@ const row = (over: Record<string, unknown> = {}) => ({
       { said: 'Sono andato a Italia', correct: 'Sono andato in Italia', explanation: 'Landen: in.', category: 'voorzetsel', construction: null },
       { said: 'gelijk', correct: 'Gelijk!', explanation: '', category: 'overig', construction: null },
     ],
-    avoided: [{ construction: 'condizionale_presente', moment: 'Voglio un caffè', could_say: 'Vorrei un caffè, per favore.' }],
+    avoided: [{ construction: 'condizionale_presente', moment: 'Voglio voglio un caffè', could_say: 'Vorrei un caffè, per favore.', nl: 'Ik wil graag een koffie, alstublieft.' }],
     used_well: [{ construction: 'futuro', example: 'Partirò domani' }, { construction: 'bestaat_niet', example: 'x' }],
     words: [{ it: 'il biglietto', nl: 'het kaartje', pos: 'zn', example_it: null, notes: null }, { it: '', nl: 'leeg' }],
     focus: [{ title: 'Vorrei', how: 'Gebruik het vaker.', example_it: 'Vorrei pagare.' }],
@@ -57,19 +59,47 @@ describe('lessen uit aiuto lezen', () => {
     expect(allLessonExercises([lesson])).toEqual([]);
   });
 
-  it('vindt het stuk waar de zinnen uiteenlopen', () => {
-    expect(diffWords('Vorrei che tu vieni con noi', 'Vorrei che tu venissi con noi'))
-      .toEqual({ before: ['Vorrei', 'che', 'tu'], wrong: ['vieni'], right: ['venissi'], after: ['con', 'noi'] });
+  it('laat nergens een hapering zien, ook niet in wat goed ging', () => {
+    const lesson = parseLesson(row({ analysis: {
+      errors: [
+        { said: 'ehm abbiamo abbiamo prenotato una una albergo', correct: 'abbiamo prenotato un albergo', category: 'lidwoord' },
+        // Zonder het gestamel is dit gewoon goed Italiaans.
+        { said: 'Il treno parte parte alle otto', correct: 'Il treno parte alle otto', category: 'overig' },
+        { said: 'Ieri molto freddo a noi', correct: 'Ieri era molto freddo', explanation: 'Waarschijnlijk een transcriptiefout.' },
+      ],
+      avoided: [{ construction: 'futuro', moment: 'Domani vado, vado al... Alla spiaggia', could_say: 'domani andrò alla spiaggia' }],
+      used_well: [{ construction: 'ci_ne', example: 'Ne ne ho due' }],
+    } }))!;
+    expect(lesson.errors.map(e => [e.said, e.correct])).toEqual([['Abbiamo prenotato una albergo', 'Abbiamo prenotato un albergo']]);
+    expect(lesson.avoided[0]).toMatchObject({ moment: 'Domani vado alla spiaggia', couldSay: 'Domani andrò alla spiaggia' });
+    expect(lesson.usedWell[0].example).toBe('Ne ho due');
   });
 
-  it('maakt van een fout een invuloefening en een verbeteroefening', () => {
-    const items = allLessonExercises([parseLesson(row())!]);
-    const [gap, fix] = items;
-    expect(gap).toMatchObject({ kind: 'gap', prompt: 'Vorrei che tu ___ con noi', answer: 'venissi', hint: 'je zei: vieni' });
-    expect(fix).toMatchObject({ kind: 'transform', prompt: 'Vorrei che tu vieni con noi', answer: 'Vorrei che tu venissi con noi' });
-    expect(check('vieni', gap.accept).verdict).toBe('wrong');
-    expect(items.every(isPlayable)).toBe(true);
-    expect(items.find(i => i.kind === 'order')).toMatchObject({ answer: 'Vorrei un caffè per favore', construction: 'condizionale_presente' });
+  it('toont een oude fout alleen als je ziet wat er mis was, maar telt hem wel mee', () => {
+    const errors = [
+      { said: 'Vado al scuola', correct: 'Vado a scuola', construction: 'preposizioni' },
+      { said: 'Il gatto che... No, il cane di Marta', correct: 'Il cane di Marta che abbaia', construction: 'pronomi_relativi' },
+      { said: 'Sempre io mangio dopo', correct: 'Di solito ceno più tardi', construction: null },
+    ];
+    const lesson = parseLesson(row({ analysis: { errors, avoided: [{ construction: 'futuro', moment: 'Domani noi... Boh, il treno', could_say: 'Partiremo domani' }] } }))!;
+    expect(lesson.errors.map(isClear)).toEqual([true, false, false]);
+    expect(lessonSignals([lesson]).map(s => s.construction)).toEqual(['futuro', 'preposizioni', 'pronomi_relativi']);
+    expect(lesson.avoided[0].moment).toBe('');
+    // Met een vertaling erbij is ook een heel andere zin te volgen.
+    expect(isClear({ ...lesson.errors[2], nl: 'Meestal eet ik later' })).toBe(true);
+  });
+
+  it('zet twee zinnen naast elkaar en vindt elk verschil apart', () => {
+    expect(diffParts('Questo casa delle nonni è bello', 'Questa casa dei nonni è bella').filter(p => !p.same))
+      .toEqual([
+        { same: false, wrong: ['Questo'], right: ['Questa'] },
+        { same: false, wrong: ['delle'], right: ['dei'] },
+        { same: false, wrong: ['bello'], right: ['bella'] },
+      ]);
+    expect(overlap(diffParts('Ciao, a domani!', 'ciao a domani'))).toBe(1);
+    expect(overlap(diffParts('Uno due', 'Tre quattro'))).toBe(0);
+    expect(recognisable(diffParts('Il mela è rosso', 'La mela è rossa'))).toBe(true);
+    expect(recognisable(diffParts('Il pane finito', 'Non abbiamo più pane'))).toBe(false);
   });
 
   it('houdt dezelfde sleutel als de les opnieuw geanalyseerd wordt', () => {
@@ -78,12 +108,89 @@ describe('lessen uit aiuto lezen', () => {
     expect(a).toEqual(b);
     expect(allLessonExercises([parseLesson(row())!, parseLesson(row({ id: 'les-2' }))!])).toHaveLength(a.length);
   });
+});
+
+describe('oefeningen uit een fout', () => {
+  const mistake = (over: Partial<Mistake> = {}): Mistake => ({
+    key: 'k', said: 'Vorrei che tu vieni con noi', correct: 'Vorrei che tu venissi con noi', nl: 'Ik zou willen dat je met ons meegaat',
+    explanation: 'Na vorrei che.', category: 'congiuntivo', construction: 'congiuntivo_imperfetto', ...over,
+  });
+  const drill = { sentence: 'Mi piacerebbe che lui ____ più spesso.', answer: 'chiamasse', hint: 'chiamare', nl: 'Ik zou het fijn vinden als hij vaker belde.' };
+  const make = (over: Partial<Mistake> = {}, source: 'lesson' | 'own' = 'lesson') => exercisesFromMistake(mistake(over), source, 'Uit je les');
+
+  it('vraagt het foute stukje, met wat je zei, waar het om gaat en wat je wilde zeggen', () => {
+    const [gap] = make();
+    expect(gap).toMatchObject({
+      kind: 'gap', prompt: 'Vorrei che tu ___ con noi', answer: 'venissi',
+      hint: 'je zei ‘vieni’, let op de congiuntivo', nl: 'Ik zou willen dat je met ons meegaat',
+    });
+    expect(check('vieni', gap.accept).verdict).toBe('wrong');
+  });
+
+  it('oefent daarna dezelfde regel in een nieuwe zin', () => {
+    const parsed = parseLesson(row({ analysis: { errors: [{ ...mistake(), drill }] } }))!;
+    const [gap, fresh, ...rest] = allLessonExercises([parsed]);
+    expect(rest).toEqual([]);
+    expect(gap.answer).toBe('venissi');
+    expect(fresh).toMatchObject({
+      kind: 'gap', prompt: 'Mi piacerebbe che lui ___ più spesso.', answer: 'chiamasse', hint: 'chiamare', origin: 'Nieuwe zin bij een lesfout',
+    });
+  });
+
+  it.each([
+    [{ ...drill, sentence: 'Zonder open plek.' }],
+    [{ ...drill, answer: '' }],
+    [{ ...drill, nl: 42 }],
+    ['kapot'],
+  ])('valt terug op je eigen zin als de nieuwe zin niet deugt: %o', (broken) => {
+    const parsed = parseLesson(row({ analysis: { errors: [{ ...mistake(), drill: broken }] } }))!;
+    expect(allLessonExercises([parsed]).map(e => e.kind)).toEqual(['gap', 'transform']);
+  });
+
+  it('zegt bij de hele zin wat er niet klopt', () => {
+    expect(make()[1]).toMatchObject({
+      kind: 'transform', prompt: 'Vorrei che tu vieni con noi', hint: 'Eén ding klopt niet: de congiuntivo', answer: 'Vorrei che tu venissi con noi',
+    });
+    expect(make({ category: undefined, construction: null })[1].hint).toBe('Eén ding klopt niet');
+  });
+
+  it('maakt van twee verschillen twee open plekken, en vraagt niet naar één ding', () => {
+    const items = make({ said: 'Questo casa delle nonni è molto grande', correct: 'Questa casa dei nonni è molto grande', category: 'geslacht/getal' });
+    expect(items.map(e => [e.prompt, e.answer])).toEqual([
+      ['___ casa dei nonni è molto grande', 'Questa'],
+      ['Questa casa ___ nonni è molto grande', 'dei'],
+    ]);
+    expect(new Set(items.map(e => e.id)).size).toBe(2);
+  });
+
+  it('zegt het als er iets ontbrak', () => {
+    expect(make({ said: 'Non voglia di uscire', correct: 'Non ho voglia di uscire', category: 'werkwoordsvorm' })[0])
+      .toMatchObject({ prompt: 'Non ___ voglia di uscire', hint: 'hier ontbrak iets, let op de werkwoordsvorm', answer: 'ho' });
+  });
+
+  it('vraagt een zin die helemaal anders moest vanuit het Nederlands, en zonder Nederlands niet', () => {
+    const rewrite = { said: 'La gente parla di museo no aperto', correct: 'Dicono che il museo sia chiuso' };
+    expect(make({ ...rewrite, nl: 'Ze zeggen dat het museum dicht is' })).toMatchObject([
+      { kind: 'translate', prompt: 'Ze zeggen dat het museum dicht is', hint: 'Let op de congiuntivo', answer: 'Dicono che il museo sia chiuso' },
+    ]);
+    expect(make({ ...rewrite, nl: undefined })).toEqual([]);
+    // Wat je zelf invoerde, verdwijnt niet stilletjes.
+    expect(make({ ...rewrite, nl: undefined }, 'own')).toMatchObject([{ kind: 'transform', hint: 'Dit kan beter' }]);
+  });
 
   it('laat leestekens op de open plek staan en haakjes niet als patroon gelden', () => {
-    const [gap] = exercisesFromMistake(
-      { key: 'k', said: 'Ieri ho andato (al mare)', correct: 'Ieri sono andato (al mare).', explanation: '', construction: null }, 'own', 'x');
-    expect(gap.prompt).toBe('Ieri ___ andato al mare.');
-    expect(gap.answer).toBe('sono');
+    const [gap] = make({ said: 'Ieri ho andato (al mare)', correct: 'Ieri sono andato (al mare).', category: '', construction: null }, 'own');
+    expect(gap).toMatchObject({ prompt: 'Ieri ___ andato al mare.', answer: 'sono', hint: 'je zei ‘ho’' });
+  });
+
+  it('laat een ontweken zin alleen leggen als je weet wat je moet zeggen', () => {
+    const [order] = allLessonExercises([parseLesson(row())!]).filter(e => e.kind === 'order');
+    expect(order).toMatchObject({
+      prompt: 'Ik wil graag een koffie, alstublieft.', hint: 'Met condizionale presente', answer: 'Vorrei un caffè per favore', construction: 'condizionale_presente',
+    });
+    const old = parseLesson(row({ analysis: { avoided: [{ construction: 'condizionale_presente', moment: 'Voglio un caffè', could_say: 'Vorrei un caffè' }] } }))!;
+    expect(old.avoided).toHaveLength(1);
+    expect(allLessonExercises([old])).toEqual([]);
   });
 });
 
@@ -208,6 +315,20 @@ describe('lessen samenstellen', () => {
     const plan = buildLessonReview(items, pool, logs, rng);
     expect(plan.stages[0].exercises.some(e => e.id === id)).toBe(false);
     expect(plan.stages[0].exercises).toHaveLength(10);
+  });
+
+  it('laat je eerst je eigen zin rechtzetten en geeft daarna pas de nieuwe', () => {
+    const drill = (answer: string) => ({ sentence: `Oggi ___ ${answer.length} ore.`, answer, hint: 'hint', nl: 'Vandaag.' });
+    const errors = ['pane', 'latte', 'burro', 'sale'].map(w => ({
+      said: `Vorrei comprare la ${w} fresca`, correct: `Vorrei comprare il ${w} fresca`, category: 'lidwoord', drill: drill(w),
+    }));
+    const items = allLessonExercises([parseLesson(row({ analysis: { errors } }))!]);
+    for (let seed = 1; seed <= 25; seed++) {
+      let n = seed;
+      const ids = buildLessonReview(items, [], [], () => (n = (n * 16807) % 2147483647) / 2147483647).stages[0].exercises.map(e => e.id);
+      expect(ids).toHaveLength(8);
+      for (const id of ids.filter(i => i.endsWith('_g'))) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf(id.replace(/g$/, 'd')));
+    }
   });
 
   it('wisselt bij door elkaar van onderwerp', () => {

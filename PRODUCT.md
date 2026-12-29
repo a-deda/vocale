@@ -10,7 +10,7 @@ Iemand die al Italiaans spreekt, regelmatig gesprekken voert en merkt dat dezelf
 
 ## Product Purpose
 
-Vocale oefent twee dingen: woorden en grammatica, in dezelfde zinnen. Je woorden staan op de haltes van een ringlijn. Per dag doe je één halte, met de zwakste woorden van die plek en wat overstappers die niet kunnen wachten. Wie tijd heeft, rijdt door: een rit bestaat uit stukken van een minuut of drie in wisselende vorm, zodat vijftien minuten niet als één lange rij kaarten voelt. Grammaticale constructies komen terug naarmate je ze vaker fout doet of vermijdt, met je eigen lesfouten als oefenmateriaal.
+Vocale oefent twee dingen: woorden en grammatica, in dezelfde zinnen. Je woorden staan op de haltes van een ringlijn. Per dag doe je één halte, met de zwakste woorden van die plek en wat overstappers die niet kunnen wachten. Wie tijd heeft, rijdt door: een rit bestaat uit stukken van een minuut of drie in wisselende vorm, zodat vijftien minuten niet als één lange rij kaarten voelt. Grammaticale constructies komen terug naarmate je ze vaker fout doet of vermijdt, met je eigen lesfouten als oefenmateriaal: opgeschoond, met de vertaling erbij, en daarna dezelfde regel in een nieuwe zin.
 
 Succes is: je opent de app op de meeste dagen voor één korte les, je doet de meeste weken de weekles, en constructies die je eerst ontweek gebruik je na een paar weken vanzelf.
 

@@ -1,6 +1,7 @@
 import { dayKeyOf } from '@/lib/dates';
 import { construction as info, constructionsOnLine } from './constructions';
 import type { ConstructionId } from './constructions';
+import { isDrill, rootOf } from './lessons';
 import type { ConstructionModule, Exercise, ExerciseKind, GrammarLog, Theory, WritingPrompt } from './types';
 
 /**
@@ -128,13 +129,23 @@ function ramp(items: Exercise[]): Exercise[] {
 
 /** Zorg dat twee oefeningen uit dezelfde fout niet vlak na elkaar komen. */
 function spread(items: Exercise[]): Exercise[] {
-  const root = (e: Exercise) => e.id.replace(/_[gto]$/, '');
   const out = [...items];
   for (let i = 1; i < out.length; i++) {
-    if (root(out[i]) !== root(out[i - 1])) continue;
-    const j = out.findIndex((e, k) => k > i && root(e) !== root(out[i - 1]));
+    if (rootOf(out[i]) !== rootOf(out[i - 1])) continue;
+    const j = out.findIndex((e, k) => k > i && rootOf(e) !== rootOf(out[i - 1]));
     if (j > 0) [out[i], out[j]] = [out[j], out[i]];
   }
+  return out;
+}
+
+/** Eerst je eigen zin rechtzetten, dan pas dezelfde regel in een nieuwe. */
+function ownFirst(items: Exercise[]): Exercise[] {
+  const out = [...items];
+  out.forEach((e, i) => {
+    if (!isDrill(e)) return;
+    const own = out.findIndex((o, k) => k > i && rootOf(o) === rootOf(e));
+    if (own > 0) [out[i], out[own]] = [out[own], out[i]];
+  });
   return out;
 }
 
@@ -193,7 +204,7 @@ export function buildLessonReview(
   }
   return {
     type: 'lesson', construction: null, title,
-    stages: [stage('les', title, 'Wat je toen zei, nu goed', spread(items))],
+    stages: [stage('les', title, 'Wat je toen zei, nu goed', ownFirst(spread(items)))],
     showTheory: false,
   };
 }

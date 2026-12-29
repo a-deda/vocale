@@ -9,6 +9,7 @@ import { BackHeader, Button, Label, Notice, Screen } from '@/components/vocale/P
 import { dateRelative } from '@/lib/dates';
 import { construction } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
+import { isClear } from '@/lib/grammar/lessons';
 import { useBack } from '@/lib/use-back';
 import { useLessonProgress } from '@/lib/grammar/use-lesson-progress';
 
@@ -35,6 +36,8 @@ export default function LessonDetail() {
 
   const state = progress(lesson);
   const known = new Set(words.map(w => w.original.toLowerCase().trim()));
+  const errors = lesson.errors.filter(isClear);
+  const unclear = lesson.errors.length - errors.length;
   const missing = lesson.words.filter(w => !known.has(w.it.toLowerCase()));
 
   const addWords = () => navigate('/toevoegen', {
@@ -66,15 +69,24 @@ export default function LessonDetail() {
           {lesson.errors.length > 0 && (
             <section>
               <Label>Wat er misging</Label>
-              <ul className="mt-2 divide-y divide-hair rounded-sign bg-sheet px-4">
-                {lesson.errors.map(e => (
-                  <li key={e.key} className="py-4">
-                    <SentenceDiff label="Je zei" said={e.said} right={e.correct} />
-                    {e.explanation && <p className="mt-2 text-sm text-ink-weak">{e.explanation}</p>}
-                    <Tags construction={e.construction} fixed={state.isFixed(e.key)} />
-                  </li>
-                ))}
-              </ul>
+              {errors.length > 0 && (
+                <ul className="mt-2 divide-y divide-hair rounded-sign bg-sheet px-4">
+                  {errors.map(e => (
+                    <li key={e.key} className="py-4">
+                      <SentenceDiff label="Je zei" said={e.said} right={e.correct} />
+                      {e.nl && <p className="mt-1">{e.nl}</p>}
+                      {e.explanation && <p className="mt-2 text-sm text-ink-weak">{e.explanation}</p>}
+                      <Tags construction={e.construction} fixed={state.isFixed(e.key)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {unclear > 0 && (
+                <p className="mt-2 max-w-[62ch] text-sm text-ink-weak">
+                  {unclear === 1 ? 'Eén fout staat' : `${unclear} fouten staan`} hier niet bij: daar was het transcript te rommelig voor.
+                  Kies in Aiuto bij deze les Opnieuw analyseren, dan komen ze leesbaar terug.
+                </p>
+              )}
             </section>
           )}
 
@@ -87,6 +99,7 @@ export default function LessonDetail() {
                   <li key={a.key} className="py-4">
                     {a.moment && <p lang="it" className="text-ink-weak">{a.moment}</p>}
                     <p lang="it" className="italian text-lg">{a.couldSay}</p>
+                    {a.nl && <p className="mt-0.5">{a.nl}</p>}
                     <Tags construction={a.construction} fixed={state.isFixed(a.key)} />
                   </li>
                 ))}

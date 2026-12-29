@@ -22,6 +22,10 @@ const TASK: Record<Exercise['kind'], string> = {
   translate: 'Schrijf in het Italiaans',
 };
 
+/** Bij je eigen fouten bouw je geen zin om, je verbetert hem. */
+const taskOf = ({ kind, source }: Exercise): string =>
+  kind === 'transform' && (source === 'lesson' || source === 'own') ? 'Verbeter de zin' : TASK[kind];
+
 const shuffled = <T,>(items: T[]): T[] => {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
@@ -152,7 +156,7 @@ export default function ExerciseView({
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span>
             {stageLabel && `${stageLabel}. `}
-            {attempt > 1 ? 'Nog een keer: ' : ''}{attempt > 1 ? TASK[kind].toLowerCase() : TASK[kind]}
+            {attempt > 1 ? `Nog een keer: ${taskOf(exercise).toLowerCase()}` : taskOf(exercise)}
           </span>
           {exercise.origin && <span className="font-medium">{exercise.origin}</span>}
         </span>
