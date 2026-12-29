@@ -87,7 +87,8 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: H.supabase }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: H.toast }) }));
 
 import { useWordStore, localDateKey } from '@/lib/store';
-import { queuePendingFsrsState, readPendingFsrsStates } from '@/lib/session-outbox';
+import { queuePendingFsrsState, queuePendingReviewLog, readPendingFsrsStates, readPendingReviewLogs } from '@/lib/session-outbox';
+import type { FsrsReviewLog } from '@/lib/fsrs';
 
 /** Standaardantwoorden; per test aan te passen via `rows`/`fail`. */
 const rows: { userStats: Row | null } = { userStats: null };
@@ -415,6 +416,61 @@ describe('FSRS-state opslaan — een write die niets doet is geen succes', () =>
   });
 });
 
+
+describe('antwoordenlogboek — een rit zonder verbinding', () => {
+  const log = {
+    cardId: 'w1', mode: 'typed_nl_it', grade: 1, rAtReview: 0.8, sBefore: 4, sAfter: 1, dBefore: 5, dAfter: 6,
+    effectiveGrade: 1, inputMedium: null, intervalDays: 1, reviewedAt: '2026-06-01T08:00:00.000Z', responseMs: 900, thinkMs: 400,
+  } as FsrsReviewLog;
+  const answer = (error: Result['error']) => H.setHandler(call =>
+    call.table === 'review_logs' && call.op === 'insert' ? { data: null, error } : defaultHandler(call));
+  const inserts = () => H.calls.filter(c => c.table === 'review_logs' && c.op === 'insert');
+
+  it('houdt een antwoord vast en verstuurt het bij verbinding met hetzelfde id', async () => {
+    answer({ message: 'offline', code: 'PGRST301' });
+    const { result } = await renderStore();
+    await act(async () => { await result.current.addReviewLog(log); });
+    expect(readPendingReviewLogs('user-1')).toHaveLength(1);
+
+    answer(null);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(readPendingReviewLogs('user-1')).toEqual([]));
+    const [first, second] = inserts().map(c => c.payload);
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ card_id: 'w1', user_id: 'user-1', grade: 1, think_ms: 400 });
+  });
+
+  it('staat al in de wachtrij voordat het versturen begint', async () => {
+    const { result } = await renderStore();
+    let queued = 0;
+    H.setHandler(call => {
+      if (call.table === 'review_logs' && call.op === 'insert') queued = readPendingReviewLogs('user-1').length;
+      return defaultHandler(call);
+    });
+    await act(async () => { await result.current.addReviewLog(log); });
+    expect(queued).toBe(1);
+    expect(readPendingReviewLogs('user-1')).toEqual([]);
+  });
+
+  it.each([['23505', 'hij staat er al'], ['23503', 'het woord is verwijderd']])('probeert het niet eeuwig: %s, %s', async code => {
+    queuePendingReviewLog('user-1', { id: 'l1', row: { card_id: 'w1' } });
+    answer({ message: 'geweigerd', code });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await renderStore();
+    await waitFor(() => expect(readPendingReviewLogs('user-1')).toEqual([]));
+    expect(inserts()).toHaveLength(1);
+  });
+
+  it('stuurt een kalere regel als de database de latere kolommen niet kent', async () => {
+    const { result } = await renderStore();
+    H.setHandler(call => call.table === 'review_logs' && 'think_ms' in call.payload
+      ? { data: null, error: { message: 'think_ms ontbreekt', code: 'PGRST204' } } : defaultHandler(call));
+    await act(async () => { await result.current.addReviewLog(log); });
+    expect(inserts()[1].payload).not.toHaveProperty('think_ms');
+    expect(inserts()[1].payload).toMatchObject({ card_id: 'w1', id: inserts()[0].payload.id });
+    expect(readPendingReviewLogs('user-1')).toEqual([]);
+  });
+});
 
 describe('FSRS-states laden — een half antwoord is geen antwoord', () => {
   /**

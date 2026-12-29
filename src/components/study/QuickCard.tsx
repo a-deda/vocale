@@ -20,7 +20,7 @@ export interface Passed {
   run: number;
 }
 
-/** Het antwoord ligt open: je typt het over, of gaat door. */
+/** Het antwoord ligt open. Lezen en door: het woord komt later in de rit terug, en dan uit je hoofd. */
 export interface Revealed {
   input: string;
   result: 'correct' | 'almost' | 'wrong';
@@ -29,13 +29,15 @@ export interface Revealed {
 
 /** Vanaf hier is het een reeks die je wilt zien. */
 const RUN_SHOWN = 5;
-/** Een Enter zo vlak na het wisselen was nog voor het vorige woord bedoeld. */
+/** Een Enter of tik zo vlak na het wisselen was nog voor het vorige scherm bedoeld. */
 const LATE_ENTER_MS = 600;
 
 /**
  * De snelrit. Geen knop en geen pauze: zodra het hele woord er staat, komt het
  * volgende. Het vorige woord blijft er klein onder staan, met de juiste
- * accenten. Alleen als je het niet weet, stopt de tram even.
+ * accenten. Alleen als je het niet weet, stopt de tram even: je leest het
+ * antwoord en rijdt met Enter of een tik door. Overtypen hoeft niet, want dat is
+ * naschrijven en geen herinneren.
  */
 export default function QuickCard({
   frame, card, word, value, onType, onSubmit, onSkip, passed, revealed, onContinue, onMarkCorrect, onEdit,
@@ -90,22 +92,29 @@ export default function QuickCard({
       <form
         onSubmit={e => {
           e.preventDefault();
-          if (revealed) onContinue();
+          if (revealed) {
+            // Dubbel getikt op "Ik weet het niet": dan had je het antwoord nog niet gezien.
+            if (Date.now() - shownAt.current >= LATE_ENTER_MS) onContinue();
+          }
           else if (hasInput) onSubmit();
           else onSkip();
         }}
       >
-        <TypedInput
-          ref={inputRef}
-          value={value}
-          lang="it"
-          aria-label={revealed ? 'Typ het woord over' : 'Je antwoord in het Italiaans'}
-          placeholder={revealed ? 'typ het over' : 'typ het hele woord'}
-          onChange={e => onType(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && !hasInput && (e.repeat || Date.now() - shownAt.current < LATE_ENTER_MS)) e.preventDefault();
-          }}
-        />
+        {/* Bij een open antwoord is er niets te typen. Het veld gaat uit beeld maar houdt de
+            focus, anders klapt het toetsenbord dicht en werkt Enter niet meer. */}
+        <div className={cn(revealed && 'peer sr-only')}>
+          <TypedInput
+            ref={inputRef}
+            value={value}
+            lang="it"
+            aria-label={revealed ? 'Enter voor het volgende woord' : 'Je antwoord in het Italiaans'}
+            placeholder="typ het hele woord"
+            onChange={e => onType(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !hasInput && (e.repeat || Date.now() - shownAt.current < LATE_ENTER_MS)) e.preventDefault();
+            }}
+          />
+        </div>
         {!revealed && (
           <p aria-live="polite" className="flex min-h-[40px] items-center gap-2 px-1 text-sm">
             {passed ? (
@@ -122,7 +131,7 @@ export default function QuickCard({
         )}
         <Button
           type="submit"
-          className={revealed ? 'mt-3' : 'mt-1'}
+          className={revealed ? 'peer-focus-within:outline peer-focus-within:outline-[3px] peer-focus-within:outline-offset-2 peer-focus-within:outline-blu' : 'mt-1'}
           variant={revealed || hasInput ? 'primary' : 'quiet'}
           // De focus blijft in het veld, anders klapt het toetsenbord dicht.
           onMouseDown={e => e.preventDefault()}
@@ -133,7 +142,7 @@ export default function QuickCard({
 
       {revealed && (
         <div className="mt-1 flex flex-wrap justify-center gap-x-6">
-          {revealed.input && revealed.result !== 'correct' && <TextAction onClick={onMarkCorrect}>Toch goed rekenen</TextAction>}
+          {revealed.input && revealed.result !== 'correct' && <TextAction onMouseDown={e => e.preventDefault()} onClick={onMarkCorrect}>Toch goed rekenen</TextAction>}
           <TextAction onClick={onEdit}>Woord aanpassen</TextAction>
         </div>
       )}

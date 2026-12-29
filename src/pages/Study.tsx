@@ -313,12 +313,16 @@ export default function Study({ kind = 'ring' }: { kind?: RideKind }) {
       scoreRef.current.anchored.set(item.cardId, stripAnnotations(item.word.original));
     }
 
-    await upsertFsrsState(item.cardId, usedMode, newState);
-    await addReviewLog({
-      ...logPartial,
-      cardId: item.cardId, mode: usedMode, responseMs, thinkMs,
-      inputMedium: detectInputMedium(),
-    });
+    // Samen, niet na elkaar: zonder verbinding duurt het eerste seconden, en wie
+    // dan de app sluit, zou het tweede niet eens in de wachtrij hebben gezet.
+    await Promise.all([
+      upsertFsrsState(item.cardId, usedMode, newState),
+      addReviewLog({
+        ...logPartial,
+        cardId: item.cardId, mode: usedMode, responseMs, thinkMs,
+        inputMedium: detectInputMedium(),
+      }),
+    ]);
 
     const allStates = { ...(fsrsStates[item.cardId] ?? {}), [usedMode]: newState };
     const maxStability = Math.max(0, ...FSRS_MODES.map(m => allStates[m]?.stability ?? 0));
@@ -615,6 +619,12 @@ export default function Study({ kind = 'ring' }: { kind?: RideKind }) {
 
   const handleQuickType = useCallback((raw: string) => {
     if (!currentItem) return;
+    // Het antwoord ligt open en er is niets te typen. Wel onthouden, want een
+    // toetsenbord dat nog aan het samenstellen is, plakt het voor het volgende woord.
+    if (pending) {
+      if (raw) echoRef.current = raw;
+      return;
+    }
     const echo = echoRef.current;
     // Begint het nieuwe woord echt zo (il settore, il settore sanitario), dan is het geen echo.
     const leaked = echo !== null && raw.startsWith(echo) && !currentItem.word.original.toLowerCase().startsWith(echo.trim().toLowerCase());
@@ -622,25 +632,17 @@ export default function Study({ kind = 'ring' }: { kind?: RideKind }) {
     if (!leaked && raw) echoRef.current = null;
     if (!value.trim()) { setTypedAnswer(''); return; }
 
-    if (pending) {
-      // Overtypen: staat het er goed, dan rijdt de tram weer.
-      if (typedOut(value, pending.item.word.original) === 'whole') {
-        echoRef.current = value;
-        commit(pending.item, pending.usedMode, pending.kind, pending.result, pending.responseMs, pending.thinkMs);
-      } else setTypedAnswer(value);
-      return;
-    }
-
     handleTypeAnswer(value);
     const typed = typedOut(value, currentItem.word.original, findSynonymOriginals(currentItem.word, words));
     if (typed === 'article') slipRef.current = true;
     if (typed === 'whole') passQuick(currentItem, value);
-  }, [currentItem, pending, commit, handleTypeAnswer, passQuick, words]);
+  }, [currentItem, pending, handleTypeAnswer, passQuick, words]);
 
   const revealQuick = useCallback((input: string, result: MatchResult, note?: GapNote) => {
     if (!currentItem) return;
     runRef.current = 0;
     setPassed(null);
+    echoRef.current = input || null;
     pause(currentItem, 'typed_nl_it', 'typed', input, result,
           input ? Date.now() - cardStartTimeRef.current : null, input ? thinkMsNow() : null, note);
     setTypedAnswer('');

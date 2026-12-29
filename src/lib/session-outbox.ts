@@ -122,3 +122,51 @@ export function unqueuePendingFsrsState(userId: string, cardId: string, mode: Fs
   const next = list.filter(e => stateId(e) !== id);
   if (next.length !== list.length) writePendingFsrsStates(userId, next);
 }
+
+
+// ─── REVIEW-LOGS ─────────────────────────────────────────────────────────────
+
+/**
+ * Eén regel in het antwoordenlogboek die nog niet in de database staat.
+ *
+ * Zonder deze wachtrij hield een rit in de trein wel zijn planning over, maar
+ * niet wat er goed en fout ging. De struikelwoorden en de cijfers rekenen juist
+ * daarop. Het id wordt hier al gemaakt: twee keer versturen geeft zo één rij.
+ */
+export interface PendingReviewLog {
+  id:  string;
+  row: Record<string, unknown>;
+}
+
+const LOG_PREFIX = 'vocale.pendingReviewLogs';
+const MAX_PENDING_LOGS = 500;
+const logKey = (userId: string): string => `${LOG_PREFIX}.${userId}`;
+
+export function readPendingReviewLogs(userId: string): PendingReviewLog[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(logKey(userId)) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((e): e is PendingReviewLog => !!e && typeof e.id === 'string' && !!e.row);
+  } catch {
+    return [];
+  }
+}
+
+function writePendingReviewLogs(userId: string, list: PendingReviewLog[]): void {
+  try {
+    if (list.length === 0) localStorage.removeItem(logKey(userId));
+    else localStorage.setItem(logKey(userId), JSON.stringify(list.slice(-MAX_PENDING_LOGS)));
+  } catch {
+    // Quota vol of private mode: dan blijft alleen de directe insert over.
+  }
+}
+
+export function queuePendingReviewLog(userId: string, entry: PendingReviewLog): void {
+  writePendingReviewLogs(userId, [...readPendingReviewLogs(userId).filter(e => e.id !== entry.id), entry]);
+}
+
+export function unqueuePendingReviewLog(userId: string, id: string): void {
+  const list = readPendingReviewLogs(userId);
+  const next = list.filter(e => e.id !== id);
+  if (next.length !== list.length) writePendingReviewLogs(userId, next);
+}
