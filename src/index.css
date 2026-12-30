@@ -40,6 +40,9 @@
     --fout: 0.53 0.2 27;
     --fout-tint: 0.935 0.03 27;
 
+    /* Inkt van de datumstempel. Zegt niets over goed of fout. */
+    --stempel: 0.44 0.17 285;
+
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --nav-h: calc(60px + env(safe-area-inset-bottom));
   }
@@ -161,9 +164,10 @@
   from { opacity: 0; transform: translateY(10px); }
 }
 @keyframes stamp {
-  0% { opacity: 0; transform: scale(1.9) rotate(-9deg); }
+  /* Alleen de maat: de draai en de plek liggen per dag vast. */
+  0% { opacity: 0; scale: 1.9; }
   70% { opacity: 1; }
-  100% { transform: scale(1) rotate(-9deg); }
+  100% { scale: 1; }
 }
 @keyframes flap {
   from { transform: rotateX(-88deg); }

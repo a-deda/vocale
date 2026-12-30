@@ -1,9 +1,7 @@
-import { Check, Pause } from 'lucide-react';
-import { addDays } from '@/lib/fsrs';
-import { WEEKDAYS_NL, WEEKDAYS_NL_SHORT, weekStart } from '@/lib/dates';
-import { isScioperoDay, SCIOPERO_INTERVAL } from '@/lib/streak';
+import { SCIOPERO_INTERVAL } from '@/lib/streak';
 import { cn } from '@/lib/utils';
 import RollDigits from './RollDigits';
+import WeekStrip from './WeekStrip';
 
 export interface TicketProps {
   today: string;
@@ -31,10 +29,9 @@ export function streakLine({ streak, scioperi }: Pick<TicketProps, 'streak' | 's
 }
 
 /**
- * Het weekkaartje: de reeks op klapcijfers en zeven vakjes om af te stempelen.
+ * Het weekkaartje: de reeks op klapcijfers en de week om af te stempelen.
  */
 export default function Ticket({ today, studied, streak, scioperi, weeks, stampToday, className }: TicketProps) {
-  const monday = weekStart(today);
   return (
     <section aria-label="Je reeks" className={cn('ticket bg-sheet', className)} style={{ ['--tear' as string]: '86px' }}>
       <div className="flex h-[86px] items-center gap-4 border-b-2 border-dashed border-hair px-6">
@@ -51,37 +48,7 @@ export default function Ticket({ today, studied, streak, scioperi, weeks, stampT
         </div>
       </div>
       <div className="px-6 pb-4 pt-3.5">
-        <ol className="flex justify-between">
-          {WEEKDAYS_NL_SHORT.map((label, i) => {
-            const day = addDays(monday, i);
-            const done = studied.has(day);
-            const isToday = day === today;
-            const free = day < today && isScioperoDay(day, studied, streak.days);
-            return (
-              <li key={day} className="flex flex-col items-center gap-1.5">
-                <span className={cn('text-xs leading-none', isToday ? 'font-bold text-ink' : 'text-ink-weak')} aria-hidden>
-                  {label}
-                </span>
-                <span
-                  className={cn(
-                    'grid h-[30px] w-[30px] place-items-center rounded-[6px]',
-                    done
-                      ? cn('-rotate-[9deg] bg-goed text-sheet', isToday && stampToday && 'stamp')
-                      : isToday
-                        ? 'border-[2.5px] border-ink'
-                        : free ? 'bg-paper text-ink-weak' : day < today ? 'bg-paper' : 'border-[1.5px] border-hair',
-                  )}
-                >
-                  {done && <Check className="h-[18px] w-[18px]" strokeWidth={3.2} aria-hidden />}
-                  {free && <Pause className="h-4 w-4" strokeWidth={3} aria-hidden />}
-                </span>
-                <span className="sr-only">
-                  {WEEKDAYS_NL[i]}: {done ? 'geoefend' : free ? 'sciopero, je reeks liep door' : day > today ? 'nog te gaan' : isToday ? 'vandaag, nog niet geoefend' : 'niet geoefend'}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <WeekStrip today={today} studied={studied} streakDays={streak.days} stampToday={stampToday} field="h-11" className="max-w-[364px]" />
         <p className="mt-3 text-sm text-ink-weak">{streakLine({ streak, scioperi })}</p>
       </div>
     </section>

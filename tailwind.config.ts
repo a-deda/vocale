@@ -30,6 +30,7 @@ export default {
         tramgroen: c("tramgroen"),
 
         goed: { DEFAULT: c("goed"), tint: c("goed-tint") },
+        stempel: c("stempel"),
         fout: { DEFAULT: c("fout"), tint: c("fout-tint") },
 
         // Namen die de overgebleven shadcn-onderdelen (meldingen, tooltip) gebruiken.
