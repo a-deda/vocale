@@ -172,6 +172,7 @@ woorden. Zodra een woord geïntroduceerd is, moet het altijd getypt worden.
 - [x] Een lesfout zit vast na drie goede dagen in plaats van twee
 - [x] Cijfers: minuten, wat er vast werd, wat je na een pauze ophaalde, en spreken naast je docent
 - [x] Je niveau naar schatting, met een meting van twintig vragen
+- [x] Een grammaticaniveau alleen als dat niveau zelf gemeten is
 - [ ] Na twee weken kijken of de snelrit de les en de grammatica niet verdringt
 - [ ] Na vier lessen kijken of de trend in spreken iets zegt, of vooral het onderwerp van het gesprek volgt
 - [ ] Na vier lessen het geschatte niveau naast het oordeel van de docent leggen

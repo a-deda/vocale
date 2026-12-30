@@ -131,19 +131,22 @@ export const topicsAt = (level: TestedLevel): number => CONSTRUCTIONS.filter(c =
 /**
  * Het hoogste niveau dat je haalt, zolang alles eronder ook staat. Met een plus
  * als je het volgende al half beheerst. Boven B2 meet deze oefenbank niet.
+ *
+ * Alleen een niveau dat zelf gemeten is telt: wie B2 mist, beheerst daarmee nog
+ * geen B1. Alleen onder A2 staat vast waar je uitkomt, want lager gaat de schaal niet.
  */
 export function grammarLevel(rows: LevelRow[]): { step: Step; more: boolean } | null {
   let held: TestedLevel | null = null;
   for (const [i, row] of rows.entries()) {
     if (row.share === null) {
       // Een gat onderin is geen bewijs tegen je; hogerop houdt de meting op.
-      if (held === null && rows.slice(i + 1).some(r => r.share !== null)) continue;
-      return held === null ? null : { step: held, more: true };
+      if (held === null) continue;
+      return { step: held, more: true };
     }
     if (row.share < HELD) {
-      const base: Step = held ?? (i === 0 ? 'A1' : rows[i - 1].level);
-      const plus = `${base}+` as Step;
-      return { step: row.share >= HALF && isStep(plus) ? plus : base, more: false };
+      if (held === null) return i === 0 ? { step: 'A1', more: false } : null;
+      const plus = `${held}+` as Step;
+      return { step: row.share >= HALF && isStep(plus) ? plus : held, more: false };
     }
     held = row.level;
   }

@@ -583,6 +583,26 @@ describe('je niveau', () => {
     expect(screen.getByLabelText('Schatting')).toHaveTextContent('Dit rust nog op één meting: je lessen.');
   });
 
+  it('noemt geen grammaticaniveau op grond van alleen moeilijke vragen', async () => {
+    const hard = ['congiuntivo_passato', 'condizionale_passato', 'periodo_ipotetico_2', 'periodo_ipotetico_3'];
+    H.tables.grammar_logs = [...hard, ...hard].map((construction, i) => ({
+      id: `g${i}`, construction, exercise_id: `x${i}`, source: 'bank', kind: 'gap', correct: i < 2, attempt: 1,
+      answer: '', response_ms: 4000, answered_at: new Date(Date.now() - 864e5).toISOString(),
+    }));
+    await renderAt('/niveau');
+    expect(await screen.findByText(/nog te weinig voor een niveau/)).toBeInTheDocument();
+    expect(screen.getByText('Nog niet genoeg om iets te zeggen.')).toBeInTheDocument();
+  });
+
+  it('legt uit waarom het totaal afwijkt van je laatste les', async () => {
+    const at = (id: string, started_at: string, overall: string) => ({
+      ...LESSON, id, started_at, analysis: { ...LESSON.analysis, level: { overall, next: '', range: { level: overall, evidence: 'x' } } },
+    });
+    H.tables.lessons = [at('n', '2026-07-20T17:00:00.000Z', 'B1'), at('o', '2026-07-10T17:00:00.000Z', 'A2+')];
+    await renderAt('/niveau');
+    expect(await screen.findByText(/die les B1, over je laatste lessen samen A2\+\./)).toBeInTheDocument();
+  });
+
   it('meet het met twintig vragen, en geeft daarna een schatting', async () => {
     await renderAt('/les/livello');
     await playOn(() => !!screen.queryByText('Je niveau gemeten'), 200);
