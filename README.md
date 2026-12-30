@@ -2,7 +2,7 @@
 
 Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Gebouwd met React, Vite, Supabase en Tailwind CSS. Origineel aangemaakt via Lovable.
 
-- **De rit van vandaag**: één knop, en de app zoekt uit wat erin gaat. Woorden, lesfouten en één onderwerp uit de grammatica door elkaar, met je laatste les voorop. Was je weg, dan is een rit niet langer dan anders.
+- **De rit van vandaag**: één knop, en de app zoekt uit wat erin gaat. Woorden, lesfouten en één onderwerp uit de grammatica door elkaar, met je laatste les voorop. Wat je in die les niet paraat had, komt meteen terug, ook als het volgens de planning nog weken kon wachten. Was je weg, dan is een rit niet langer dan anders.
 - **Stukken met tussenhaltes**: een minuut of drie per stuk, elk in een andere vorm. Na elk stuk is alles bewaard en kies je: uitstappen of doorrijden, tot een minuut of vijftien. Het eerste stuk telt al voor je reeks.
 - **Of zelf kiezen**: de laatste les, één thema, één onderwerp of een van de twee hieronder.
 - **Snelrit**: losse woorden uit de hele lijst. Je typt het hele woord, en zodra het er staat komt vanzelf het volgende.

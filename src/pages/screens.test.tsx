@@ -431,6 +431,16 @@ describe('opgenomen lessen', () => {
     expect(screen.getByText('Na "penso che" volgt de congiuntivo.')).toBeInTheDocument();
   });
 
+  it('zegt welke woorden je al hebt, en waar je de rest kiest', async () => {
+    const word = (it: string, nl: string) => ({ it, nl, pos: 'zn' });
+    H.tables.lessons = [{ ...LESSON, analysis: { ...LESSON.analysis, words: [word('soglia', 'drempel'), word('il cancello', 'hek')] } }];
+    await renderAt('/lessen/les-1');
+    expect(await screen.findByText('il cancello')).toBeInTheDocument();
+    // De lijst heeft "la soglia"; zonder lidwoord is dat hetzelfde woord.
+    expect(screen.getAllByText('in je bank')).toHaveLength(1);
+    expect(screen.getByText(/Kies het in Aiuto/)).toBeInTheDocument();
+  });
+
   it('bewaart een fout die je zelf invult', async () => {
     await renderAt('/lessen');
     fireEvent.click(await screen.findByRole('button', { name: 'Fout toevoegen' }));

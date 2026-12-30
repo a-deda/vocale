@@ -1,4 +1,6 @@
-import { spokenForms } from '@/lib/ring/judge';
+import type { Lesson } from '@/lib/grammar/lessons';
+import { lemmaKey, spokenForms } from '@/lib/ring/judge';
+import type { States } from '@/lib/ring/ride';
 import type { SentenceRow } from '@/lib/ring/sentence';
 import type { Word } from '@/types/word';
 
@@ -107,4 +109,22 @@ export function heardWords(words: Word[], sentences: SentenceRow[], vocabulary: 
     }
   }
   return heard;
+}
+
+/**
+ * Woorden uit je lijst die je in de les niet paraat had: je zocht ze op, vroeg
+ * ernaar of zei er iets anders voor. Vergeten dus, ook als de planning dacht dat
+ * ze nog weken goed zaten. Zodra je er na de les een keer op geoefend hebt,
+ * bepaalt je antwoord weer wanneer ze terugkomen.
+ */
+export function missedWords(
+  words: Word[], states: Record<string, States>, lesson: Pick<Lesson, 'date' | 'words' | 'lookedUp'>,
+): Set<string> {
+  const missed = new Set([...lesson.words.map(w => w.it), ...(lesson.lookedUp ?? [])].map(lemmaKey).filter(Boolean));
+  if (missed.size === 0) return new Set();
+  return new Set(words.filter(w => {
+    const last = states[w.id]?.typed_nl_it?.lastReviewedAt;
+    // Op de dag van de les weten we niet wat eerst kwam. Nog een keer kan geen kwaad.
+    return !!last && last.split('T')[0] <= lesson.date && [w.original, ...spokenForms(w.original)].some(f => missed.has(lemmaKey(f)));
+  }).map(w => w.id));
 }

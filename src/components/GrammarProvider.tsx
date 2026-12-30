@@ -20,7 +20,7 @@ import { stumblingWords } from '@/lib/ring/stumbles';
 import { buildRoute, pickForDay } from '@/lib/route';
 import type { Route } from '@/lib/route';
 import { liveStreak, weekStreak } from '@/lib/streak';
-import { heardWords } from '@/lib/talk';
+import { heardWords, missedWords } from '@/lib/talk';
 import { useTalk } from '@/lib/use-talk';
 
 /** Onder dit aantal ongeziene AI-oefeningen mag er een nieuwe set gemaakt worden. */
@@ -108,8 +108,16 @@ function useGrammarContext() {
   // ─── De laatste les ──────────────────────────────────────────────────────
   const { talks, vocabulary } = useTalk(userId, grammar.lessons);
   const lastLesson = grammar.lessons[0] ?? null;
-  /** Woorden uit je lijst die in de laatste les vielen. */
-  const heard = useMemo(() => heardWords(words, sentences, vocabulary), [words, sentences, vocabulary]);
+  /** Woorden uit je lijst die je in de laatste les niet paraat had, en waar je sindsdien niet op oefende. */
+  const missed = useMemo(
+    () => (lastLesson ? missedWords(words, fsrsStates, lastLesson) : new Set<string>()),
+    [words, fsrsStates, lastLesson],
+  );
+  /** Woorden uit je lijst die in de laatste les vielen. Een gemist woord hoort daarbij, ook als het nooit gezegd is. */
+  const heard = useMemo(
+    () => new Set([...heardWords(words, sentences, vocabulary), ...missed]),
+    [words, sentences, vocabulary, missed],
+  );
   const daysSinceLesson = lastLesson ? daysBetween(lastLesson.date, today) : null;
   const lessonSteers = daysSinceLesson !== null && daysSinceLesson <= LESSON_STEERS_DAYS;
 
@@ -179,7 +187,7 @@ function useGrammarContext() {
     ai, generating, freshCount, generateFor, topUp,
     sentences, sentenceState, retire, themes, known: tallies.all, freshLeft,
     stumbles, stumblesReady, quickCount,
-    talks, heard, lastLesson, daysSinceLesson, lessonSteers, pointsNow,
+    talks, heard, missed, lastLesson, daysSinceLesson, lessonSteers, pointsNow,
   };
 }
 

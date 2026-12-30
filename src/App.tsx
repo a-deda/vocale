@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { StoreProvider, useStore } from "@/components/StoreProvider";
 import { supabase } from "@/integrations/supabase/client";
+import { ScreenGuard } from "@/components/CrashGuard";
 import { GrammarProvider } from "@/components/GrammarProvider";
 import { Button, Notice, Screen, Wordmark } from "@/components/vocale/Primitives";
 import Today from "./pages/Today";
@@ -102,6 +103,7 @@ const App = () => {
             <Toaster />
               <BrowserRouter>
               <ScrollToTop />
+              <ScreenGuard>
               <LoadGate>
               <Routes>
                 <Route path="/"                element={<Today />} />
@@ -136,6 +138,7 @@ const App = () => {
                 <Route path="*"                element={<NotFound />} />
               </Routes>
               </LoadGate>
+              </ScreenGuard>
             </BrowserRouter>
           </GrammarProvider>
         </StoreProvider>

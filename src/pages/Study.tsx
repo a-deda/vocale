@@ -130,7 +130,7 @@ export default function Study({ kind = 'dag' }: { kind?: RideKind }) {
   } = useStore();
   const {
     today, sentences, sentenceState, retire, route, ai, stumbles, stumblesReady, ready, freshLeft,
-    heard, lessonSteers, pointsNow, practised, logs, lessonItems, aiItems, addLog, reviewed, topUp,
+    heard, missed, lessonSteers, pointsNow, practised, logs, lessonItems, aiItems, addLog, reviewed, topUp,
   } = useGrammar();
   const exerciseBank = useBank();
 
@@ -202,6 +202,7 @@ export default function Study({ kind = 'dag' }: { kind?: RideKind }) {
       kind, words, states: fsrsStates, today, stumbles, wordId: woord, theme: thema,
       goal: stats.dailyGoal, fresh: freshLeft,
       heard: kind === 'les' || lessonSteers ? heard : undefined,
+      missed: kind === 'les' || lessonSteers ? missed : undefined,
       points: kind === 'dag' ? pointsNow().slice(0, DAY_POINTS) : kind === 'les' ? pointsNow().slice(0, RIDE_POINTS) : [],
       grammar: kind === 'dag' && !topic.done && exerciseBank && exerciseBank !== 'failed' ? {
         id: topic.id, first, waits: topic.waits,
@@ -216,7 +217,7 @@ export default function Study({ kind = 'dag' }: { kind?: RideKind }) {
     if (plan.length > 0) loadLeg(plan, 0);
     setInitialized(true);
   }, [loading, words, fsrsStates, initialized, today, sentenceState, sentences, thema, woord, kind, userId, route,
-      stumbles, stumblesReady, ready, exerciseBank, practised, stats.dailyGoal, freshLeft, heard, lessonSteers, pointsNow,
+      stumbles, stumblesReady, ready, exerciseBank, practised, stats.dailyGoal, freshLeft, heard, missed, lessonSteers, pointsNow,
       lessonItems, aiItems, logs, loadLeg]);
 
   // ─── UI-state ───────────────────────────────────────────────────────────
