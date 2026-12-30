@@ -21,6 +21,7 @@ colors:
   goed-tint: "oklch(0.93 0.05 152)"
   fout: "oklch(0.53 0.2 27)"
   fout-tint: "oklch(0.935 0.03 27)"
+  stempel: "oklch(0.44 0.17 285)"
 typography:
   word-xl:
     fontFamily: "Archivo Variable, system-ui, sans-serif"
@@ -213,6 +214,7 @@ Vijf lijnen, elk een groep constructies met een eigen icoon.
 
 ### Tertiary
 - **Goed** (`oklch(0.52 0.135 152)`) en **Fout** (`oklch(0.53 0.2 27)`), met hun tinten voor vlakken.
+- **Stempel** (`oklch(0.44 0.17 285)`): de inkt van de datumstempel, en verder nergens.
 
 ### Neutral
 - **Paper** (`oklch(0.945 0.006 225)`): de wand. Achtergrond van elk scherm.
@@ -275,7 +277,7 @@ Het bovenste deel van een les, vol in de kleur van de lijn, met de vraag erop. E
 De voortgang in een les: een spoor met de wagen erop. Schuift in 300ms op bij elk antwoord.
 
 ### Ticket
-De reeks op klapcijfers en zeven vakjes voor de week. Een geoefende dag krijgt een stempel, een sciopero een pauzeteken. Direct na een les valt de stempel (320ms).
+De reeks op klapcijfers, en de week als strook van zeven vakken. Een geoefende dag krijgt een datumstempel zoals van de kaartjesautomaat: een rechthoek met de datum in het Italiaans, een beetje scheef, een beetje uit het midden en met plekjes zonder inkt. Draai en plek hangen alleen van de datum af, dus een stempel verspringt nooit. Hij blijft leesbaar en raakt hooguit de rand van het vak ernaast. Een sciopero krijgt een pauzeteken. Direct na een les valt de stempel (320ms).
 
 ### Line map
 Haltes als cirkels op een dikke lijn (9px). Gevuld is gedaan, open is nog te gaan. De haltenaam is een link over de volle breedte.
