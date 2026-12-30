@@ -105,16 +105,16 @@ function Rhythm() {
   return (
     <div className={columns}>
       <StatBlock label="Je reeks">
-        <div className="flex items-end gap-4">
+        <div className="flex items-center gap-4">
           <RollDigits value={streak.days} size="lg" />
-          <p className="sign pb-1 text-xl leading-tight">{streak.days === 1 ? 'dag' : 'dagen'}<br />op rij</p>
+          <p className="sign text-xl leading-tight">{streak.days === 1 ? 'dag' : 'dagen'}<br />op rij</p>
         </div>
         <dl className="mt-5 divide-y divide-hair border-t border-hair">
           <Row label="Langste reeks">{stats.longestStreak} {stats.longestStreak === 1 ? 'dag' : 'dagen'}</Row>
           <Row label="Weekles op rij">{weeks.weeks} {weeks.weeks === 1 ? 'week' : 'weken'}{weeks.longest > weeks.weeks && ` (record ${weeks.longest})`}</Row>
           <Row label="Vrije dagen achter de hand">{stats.streakFreezes} van 3</Row>
         </dl>
-        <p className="mt-2 text-sm text-ink-weak">Elke tien dagen op rij verdien je een vrije dag. Mis je er een, dan wordt die vanzelf ingezet.</p>
+        <p className="mt-2 text-sm text-ink-weak">Elke zeven dagen op rij verdien je een vrije dag. Mis je er een, dan wordt die vanzelf ingezet.</p>
       </StatBlock>
 
       <StatBlock label="Hoeveel je doet">

@@ -16,8 +16,9 @@ export default function RollDigits({
           key={`${i}-${d}`}
           aria-hidden
           className={cn(
-            'roll flap relative grid place-items-center overflow-hidden rounded-[5px] bg-ink leading-none',
-            size === 'lg' ? 'h-[76px] w-[48px] text-[64px]' : 'h-[54px] w-[35px] text-[45px]',
+            'roll flap relative grid place-items-center overflow-hidden rounded-[5px] bg-ink pt-[0.03em] tracking-normal',
+            // De regelhoogte staat ná de lettergrootte: andersom gooit cn() hem weg en zakt het cijfer.
+            size === 'lg' ? 'h-[76px] w-[48px] text-[64px] leading-none' : 'h-[54px] w-[35px] text-[45px] leading-none',
             i < lead ? 'text-sheet/45' : 'text-sheet',
           )}
           style={{ animationDelay: `${i * 70}ms` }}
