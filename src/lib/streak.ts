@@ -8,12 +8,12 @@ import type { StudySession, UserStats } from '@/types/word';
  * Eén afgemaakte korte les per dag houdt de dagreeks in leven. De weekles heeft
  * een eigen reeks, zodat een gemiste zaterdag de dagen niet wist.
  *
- * Een sciopero is een vrije dag die je vooraf verdiend hebt: elke tien dagen op
- * rij één, met drie als maximum. Mis je een dag, dan wordt hij vanzelf ingezet.
+ * Een sciopero is een vrije dag die je vooraf verdiend hebt: elke zeven dagen
+ * op rij één, met drie als maximum. Mis je een dag, dan wordt hij vanzelf ingezet.
  */
 
 export const MAX_SCIOPERI = 3;
-export const SCIOPERO_INTERVAL = 10;
+export const SCIOPERO_INTERVAL = 7;
 
 export interface StreakStep {
   streak: number;

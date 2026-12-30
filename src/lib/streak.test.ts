@@ -33,11 +33,18 @@ describe('de dagreeks', () => {
       .toMatchObject({ streak: 1, used: 0, scioperi: 2, longest: 8 });
   });
 
-  it('geeft bij tien dagen op rij een vrije dag, één keer', () => {
-    const ten = advanceStreak(stats({ currentStreak: 9 }), TODAY)!;
-    expect(ten).toMatchObject({ streak: 10, scioperi: 1, earned: true, earnedAt: 10 });
-    expect(advanceStreak(stats({ currentStreak: 10, streakFreezes: 1, freezesEarnedAtStreak: 10 }), TODAY))
+  it('geeft bij zeven dagen op rij een vrije dag, één keer', () => {
+    const seven = advanceStreak(stats({ currentStreak: 6 }), TODAY)!;
+    expect(seven).toMatchObject({ streak: 7, scioperi: 1, earned: true, earnedAt: 7 });
+    expect(advanceStreak(stats({ currentStreak: 7, streakFreezes: 1, freezesEarnedAtStreak: 7 }), TODAY))
       .toMatchObject({ earned: false, scioperi: 1 });
+  });
+
+  it('telt door vanaf een vrije dag die nog na tien dagen verdiend is', () => {
+    expect(advanceStreak(stats({ currentStreak: 12, streakFreezes: 1, freezesEarnedAtStreak: 10 }), TODAY))
+      .toMatchObject({ streak: 13, scioperi: 1, earned: false });
+    expect(advanceStreak(stats({ currentStreak: 13, streakFreezes: 1, freezesEarnedAtStreak: 10 }), TODAY))
+      .toMatchObject({ streak: 14, scioperi: 2, earned: true, earnedAt: 14 });
   });
 
   it('laat na een breuk opnieuw vrije dagen verdienen', () => {
@@ -46,8 +53,8 @@ describe('de dagreeks', () => {
   });
 
   it('gaat nooit boven de drie', () => {
-    expect(advanceStreak(stats({ currentStreak: 39, streakFreezes: 3, freezesEarnedAtStreak: 30 }), TODAY))
-      .toMatchObject({ streak: 40, scioperi: 3, earned: false, earnedAt: 40 });
+    expect(advanceStreak(stats({ currentStreak: 41, streakFreezes: 3, freezesEarnedAtStreak: 35 }), TODAY))
+      .toMatchObject({ streak: 42, scioperi: 3, earned: false, earnedAt: 42 });
   });
 
   it('laat zien dat de reeks nog leeft, gedekt wordt of voorbij is', () => {

@@ -1,7 +1,7 @@
 import { Check, Pause } from 'lucide-react';
 import { addDays } from '@/lib/fsrs';
 import { WEEKDAYS_NL, WEEKDAYS_NL_SHORT, weekStart } from '@/lib/dates';
-import { isScioperoDay } from '@/lib/streak';
+import { isScioperoDay, SCIOPERO_INTERVAL } from '@/lib/streak';
 import { cn } from '@/lib/utils';
 import RollDigits from './RollDigits';
 
@@ -46,7 +46,7 @@ export default function Ticket({ today, studied, streak, scioperi, weeks, stampT
               ? `${scioperi} vrije ${scioperi === 1 ? 'dag' : 'dagen'} achter de hand`
               : weeks.weeks > 0
                 ? `weekles ${weeks.weeks} ${weeks.weeks === 1 ? 'week' : 'weken'} op rij`
-                : 'elke 10 dagen een vrije dag erbij'}
+                : `elke ${SCIOPERO_INTERVAL} dagen een vrije dag erbij`}
           </div>
         </div>
       </div>

@@ -8,7 +8,7 @@ Italiaans oefenen: je eigen woorden, en grammatica die je te weinig gebruikt. Ge
 - **Snelrit**: losse woorden uit de hele lijst. Je typt het hele woord, en zodra het er staat komt vanzelf het volgende.
 - **Struikelwoorden**: wat op drie verschillende dagen misging, eerst los en dan in een zin, tot het naar schatting een maand blijft hangen.
 - **Woorden in zinnen**: je vult je eigen woorden in, in de vorm die daar past. Wat je mist, komt in dezelfde les los terug. De zinnen zijn vooraf geschreven, zie [docs/zinnen.md](docs/zinnen.md).
-- **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke tien dagen verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
+- **Elke dag een korte les** van ongeveer vijf minuten, woorden of grammatica. Eén afgemaakte les houdt je dagreeks in leven. Elke zeven dagen op rij verdien je een vrije dag (sciopero, hooguit drie op voorraad), die vanzelf wordt ingezet als je een dag mist.
 - **Elke week een weekles**: uitleg, vormen, zinnen bouwen, fouten vinden en zelf schrijven rond één constructie. Die heeft een eigen weekreeks.
 - **Twintig constructies**, van congiuntivo tot ci en ne, met uitleg en een vaste oefenbank. Wat je fout doet, komt eerder terug.
 - **Fouten uit je opgenomen lessen** (van [Aiuto](#7-lessen-uit-aiuto), of zelf ingevuld) worden oefeningen.
