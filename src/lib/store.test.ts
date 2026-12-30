@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { createNewWord } from '@/lib/srs';
 
 /**
  * Tests voor het wegschrijven van voortgang.
@@ -149,6 +150,30 @@ describe('user_stats zonder bestaande rij', () => {
     expect(write.payload.current_streak).toBe(1);
     expect(write.payload.last_study_date).toBe(localDateKey(0));
     expect(result.current.stats.currentStreak).toBe(1);
+  });
+});
+
+describe('de aanmaakdatum van een woord', () => {
+  it('gaat mee bij het toevoegen, want de database vult hem niet zelf in', async () => {
+    const { result } = await renderStore();
+    await act(async () => { await result.current.addWords([createNewWord('il binario', 'het spoor')]); });
+
+    const sent = H.calls.find(c => c.table === 'words' && c.op === 'insert')!.payload as unknown as Row[];
+    expect(sent[0].created_at).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
+  });
+
+  it('is er ook als hij in de database ontbreekt, anders breekt elk scherm dat erop sorteert', async () => {
+    H.setHandler(call => (call.table === 'words'
+      ? { data: [
+        { id: 'a', original: 'il binario', translation: 'het spoor', status: 'new', created_at: null, next_review: '2026-07-01T10:00:00Z' },
+        { id: 'b', original: 'la fermata', translation: 'de halte', status: 'new', created_at: null, next_review: null },
+      ], error: null, count: 2 }
+      : defaultHandler(call)));
+    const { result } = await renderStore();
+
+    const [a, b] = result.current.words;
+    expect(a.createdAt).toBe('2026-07-01T10:00:00Z');
+    expect(b.createdAt).toEqual(expect.any(String));
   });
 });
 

@@ -99,7 +99,7 @@ function needsColumnFallback(error: QueryError | null, ...columns: string[]): bo
 }
 
 // Map DB row to Word type
-function dbToWord(row: any): Word {
+export function dbToWord(row: any): Word {
   return {
     id: row.id,
     original: row.original,
@@ -114,10 +114,32 @@ function dbToWord(row: any): Word {
     repetitions: row.repetitions,
     nextReview: row.next_review,
     lastReview: row.last_review || undefined,
-    createdAt: row.created_at,
+    // De database vult deze niet zelf in. Schermen sorteren erop, dus leeg mag hij nooit zijn;
+    // bij een nieuw woord is next_review het moment waarop het erbij kwam.
+    createdAt: row.created_at ?? row.next_review ?? new Date().toISOString(),
     status: row.status as Word['status'],
     autoTranslated: row.auto_translated,
     consecutiveErrors: row.consecutive_errors ?? 0,
+  };
+}
+
+export function wordToRow(userId: string, w: Omit<Word, 'id'>) {
+  return {
+    user_id: userId,
+    original: w.original,
+    translation: w.translation,
+    phonetic: w.phonetic || null,
+    category: w.category || null,
+    part_of_speech: w.partOfSpeech || null,
+    example_sentence: w.exampleSentence || null,
+    notes: w.notes || null,
+    ease_factor: w.easeFactor,
+    interval: w.interval,
+    repetitions: w.repetitions,
+    next_review: w.nextReview,
+    created_at: w.createdAt,
+    status: w.status,
+    auto_translated: w.autoTranslated,
   };
 }
 
@@ -567,22 +589,7 @@ export function useWordStore() {
   /** Geeft terug of het gelukt is; het toevoegscherm houdt de lijst anders vast. */
   const addWords = useCallback(async (newWords: Omit<Word, 'id'>[]): Promise<boolean> => {
     if (!userId) return false;
-    const rows = newWords.map(w => ({
-      user_id: userId,
-      original: w.original,
-      translation: w.translation,
-      phonetic: w.phonetic || null,
-      category: w.category || null,
-      part_of_speech: w.partOfSpeech || null,
-      example_sentence: w.exampleSentence || null,
-      notes: w.notes || null,
-      ease_factor: w.easeFactor,
-      interval: w.interval,
-      repetitions: w.repetitions,
-      next_review: w.nextReview,
-      status: w.status,
-      auto_translated: w.autoTranslated,
-    }));
+    const rows = newWords.map(w => wordToRow(userId, w));
 
     const { data, error } = await supabase.from('words').insert(rows).select();
     if (error) {
