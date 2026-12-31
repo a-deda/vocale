@@ -48,6 +48,8 @@ export interface PickInput {
   fresh?: number;
   /** Woorden die in de laatste les vielen. */
   heard?: ReadonlySet<string>;
+  /** Woorden die je in die les niet paraat had. Die wachten niet op hun beurt. */
+  missed?: ReadonlySet<string>;
 }
 
 /** De dag van de laatste getypte beurt. */
@@ -66,7 +68,7 @@ export function shuffle<T>(items: T[], rng: Rng): T[] {
 const weakest = (a: RideWord, b: RideWord) => a.recall - b.recall || a.cardId.localeCompare(b.cardId);
 
 /** Wie er vandaag aan de beurt is, wie nog kan wachten en wie nieuw is. Zonder loting. */
-function sortOut({ words, states, today, fresh = MAX_NEW, goal }: PickInput) {
+function sortOut({ words, states, today, fresh = MAX_NEW, goal, missed = new Set<string>() }: PickInput) {
   const due: RideWord[] = [];
   const later: RideWord[] = [];
   const unseen: Word[] = [];
@@ -75,9 +77,10 @@ function sortOut({ words, states, today, fresh = MAX_NEW, goal }: PickInput) {
     const dueDate = wordDue(state, today);
     if (dueDate === null) { unseen.push(word); continue; }
     const recall = retrievabilityToday(startingState(state, 'typed_nl_it'), today) ?? 0;
-    (dueDate <= today && !doneOn(state, today) ? due : later).push({ cardId: word.id, mode: 'typed_nl_it', dueDate, recall });
+    ((dueDate <= today || missed.has(word.id)) && !doneOn(state, today) ? due : later).push({ cardId: word.id, mode: 'typed_nl_it', dueDate, recall });
   }
-  due.sort(weakest);
+  // Wat je in de les miste, staat vooraan, hoe vast het volgens de planning ook zat.
+  due.sort((a, b) => Number(missed.has(b.cardId)) - Number(missed.has(a.cardId)) || weakest(a, b));
   later.sort(weakest);
   unseen.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   const chosen = unseen.slice(0, Math.max(0, Math.min(fresh, goal)));

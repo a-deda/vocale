@@ -74,7 +74,7 @@ vi.mock('@/components/GrammarProvider', () => ({
     weeks: { weeks: 0, longest: 0, doneThisWeek: false },
     route: { rode: true, topic: { id: 'futuro', done: false, waits: false }, terminus: {} },
     sentences: [], sentenceState: 'ready', retire: H.state.retire, ai: 'off', ready: true,
-    stumbles: [], stumblesReady: true, freshLeft: 5, heard: new Set(), lessonSteers: false, pointsNow: () => [],
+    stumbles: [], stumblesReady: true, freshLeft: 5, heard: new Set(), missed: new Set(), lessonSteers: false, pointsNow: () => [],
     practised: ['futuro'], logs: [], lessonItems: [], aiItems: [],
     addLog: H.state.addLog, reviewed: H.state.reviewed, topUp: () => undefined,
   }),

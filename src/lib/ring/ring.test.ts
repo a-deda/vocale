@@ -60,6 +60,19 @@ describe('wie er instapt', () => {
     expect(first[3].cardId).toBe('w29');
   });
 
+  it('haalt terug wat je in de les niet paraat had, ook als het nog weken kon wachten', () => {
+    const words = Array.from({ length: 30 }, (_, i) => word(`w${String(i).padStart(2, '0')}`));
+    const states = { ...Object.fromEntries(words.map((w, i) => [w.id, typed(5, 6 + i)])), w10: typed(200, 40), w11: typed(200, 40) };
+    // Er vielen meer woorden dan er in het eerste stuk passen; het gemiste mag daar niet achter verdwijnen.
+    const heard = new Set(words.map(w => w.id));
+    expect(all({ words, states, heard }).map(p => p.cardId)).not.toContain('w10');
+    const missed = new Set(['w10', 'w11']);
+    expect(pickDay(base({ words, states, heard, missed })).first.slice(0, 2).map(p => p.cardId)).toEqual(['w10', 'w11']);
+    expect(pickAmong(base({ words, states, goal: 10, missed }), () => true).slice(0, 2).map(p => p.cardId)).toEqual(['w10', 'w11']);
+    // Vandaag al gedaan? Dan is het klaar.
+    expect(all({ words, states: { ...states, w10: typed(200, 0) }, heard, missed }).map(p => p.cardId)).not.toContain('w10');
+  });
+
   it('haalt een woord uit de les niet naar voren als het nog niet hoeft', () => {
     const words = Array.from({ length: 20 }, (_, i) => word(`w${i}`)).concat(word('vast'));
     const states = { ...Object.fromEntries(words.map(w => [w.id, typed(5, 9)])), vast: typed(200, 3) };

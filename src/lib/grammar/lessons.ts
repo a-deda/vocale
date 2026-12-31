@@ -77,7 +77,10 @@ export interface Lesson {
   errors: LessonError[];
   avoided: LessonAvoided[];
   usedWell: { construction: ConstructionId; example: string }[];
+  /** Woorden die je in de les niet paraat had. */
   words: LessonWord[];
+  /** Wat je tijdens de les zelf opzocht. Oudere lessen hebben dit niet. */
+  lookedUp?: string[];
   focus: LessonFocus[];
   /** Op welk niveau je in deze les sprak; ontbreekt bij lessen van voor de inschatting. */
   level?: SpokenLevel | null;
@@ -173,6 +176,7 @@ export function parseLesson(row: Record<string, unknown>): Lesson | null {
         exampleIt: text(w.example_it) || null, notes: text(w.notes) || null,
       }))
       .filter(w => w.it && w.nl),
+    lookedUp: Array.isArray(analysis.looked_up) ? analysis.looked_up.map(text).filter(Boolean) : [],
     focus: list(analysis.focus)
       .map(f => ({ title: text(f.title), how: text(f.how), example: text(f.example_it) }))
       .filter(f => f.title),

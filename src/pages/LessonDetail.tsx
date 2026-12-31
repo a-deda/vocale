@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Plus } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGrammar } from '@/components/GrammarProvider';
 import { useStore } from '@/components/StoreProvider';
@@ -10,6 +10,7 @@ import { dateRelative } from '@/lib/dates';
 import { construction } from '@/lib/grammar/constructions';
 import type { ConstructionId } from '@/lib/grammar/constructions';
 import { isClear } from '@/lib/grammar/lessons';
+import { lemmaKey } from '@/lib/ring/judge';
 import { useBack } from '@/lib/use-back';
 import { useLessonProgress } from '@/lib/grammar/use-lesson-progress';
 
@@ -35,15 +36,10 @@ export default function LessonDetail() {
   }
 
   const state = progress(lesson);
-  const known = new Set(words.map(w => w.original.toLowerCase().trim()));
+  const known = new Set(words.map(w => lemmaKey(w.original)));
   const errors = lesson.errors.filter(isClear);
   const unclear = lesson.errors.length - errors.length;
-  const missing = lesson.words.filter(w => !known.has(w.it.toLowerCase()));
-
-  const addWords = () => navigate('/toevoegen', {
-    // Een streepje in het woord zelf zou het toevoegscherm als scheiding lezen.
-    state: { prefill: missing.map(w => `${w.it} - ${w.nl}`).join('\n') },
-  });
+  const missing = lesson.words.filter(w => !known.has(lemmaKey(w.it)));
 
   return (
     <Screen wide>
@@ -161,15 +157,14 @@ export default function LessonDetail() {
                       <span lang="it" className="italian block">{w.it}</span>
                       <span className="text-sm text-ink-weak">{w.nl}</span>
                     </span>
-                    {known.has(w.it.toLowerCase()) && <span className="flex-none text-sm text-ink-weak">in je bank</span>}
+                    {known.has(lemmaKey(w.it)) && <span className="flex-none text-sm text-ink-weak">in je bank</span>}
                   </li>
                 ))}
               </ul>
               {missing.length > 0 && (
-                <Button variant="secondary" className="mt-3" onClick={addWords}>
-                  <Plus className="h-5 w-5" strokeWidth={2.6} aria-hidden />
-                  {missing.length} {missing.length === 1 ? 'woord' : 'woorden'} naar je bank
-                </Button>
+                <p className="mt-2 max-w-[62ch] text-sm text-ink-weak">
+                  Een woord erbij? Kies het in Aiuto, boven aan deze les. Dan krijgt het meteen oefenzinnen.
+                </p>
               )}
             </section>
           )}

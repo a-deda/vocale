@@ -44,7 +44,7 @@ form  avessi
 
 ## Thema's
 
-`words.category` bevat de sleutel van het thema, uit `src/lib/ring/stops.ts`. Een woord zonder thema doet gewoon mee in de rit van vandaag, maar los, tot het zinnen heeft. Woorden die je in Aiuto accepteert, krijgen daar meteen een thema en zinnen.
+`words.category` bevat de sleutel van het thema, uit `src/lib/ring/stops.ts`. Een woord zonder thema doet gewoon mee in de rit van vandaag, maar los, tot het zinnen heeft. Woorden die je vanuit Aiuto naar Vocale stuurt, krijgen daar meteen een thema en zinnen. Een tweede lezer keurt die zinnen voordat ze worden bewaard; wat fout is of een ander woord toelaat, gaat er niet in.
 
 ## Nieuwe woorden
 

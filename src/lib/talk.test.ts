@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Word } from '@/types/word';
 import type { SentenceRow } from '@/lib/ring/sentence';
-import { heardWords, perTurn, shareOf, talkOf, trendOf, vocabularyOf } from './talk';
+import { heardWords, missedWords, perTurn, shareOf, talkOf, trendOf, vocabularyOf } from './talk';
 
 const TRANSCRIPT = `[0:01] Docente: Ciao, come stai oggi?
 [0:04] Io: Bene, grazie.
@@ -57,5 +57,32 @@ describe('woorden die in de les vielen', () => {
   it('telt een uitdrukking alleen als alles viel, en heel korte woorden nooit', () => {
     const words = [word('weg', 'andare via'), word('via', 'via'), word('sluiten', 'chiudere la porta')];
     expect(heardWords(words, [], said).size).toBe(0);
+  });
+});
+
+describe('wat je in de les niet paraat had', () => {
+  const typed = (day: string) => ({ typed_nl_it: { stability: 200, difficulty: 5, lastReviewedAt: `${day}T10:00:00Z`, dueDate: '2027-06-01' } });
+  const lesson = {
+    date: '2026-12-29',
+    words: [{ it: 'cancello', nl: 'hek', pos: null, exampleIt: null, notes: null }],
+    lookedUp: ['la soglia', "l'ombrello"],
+  };
+  const words = [
+    word('hek', 'il cancello'), word('drempel', 'la soglia'), word('paraplu', "l'ombrello / gli ombrelli"),
+    word('kelder', 'la cantina'), word('nieuw', 'la soglia'),
+  ];
+  const states = { hek: typed('2026-04-02'), drempel: typed('2026-12-29'), paraplu: typed('2026-11-01'), kelder: typed('2026-04-02') };
+
+  it('vindt ze in je lijst, met of zonder lidwoord, en ook wat je zelf opzocht', () => {
+    expect([...missedWords(words, states, lesson)].sort()).toEqual(['drempel', 'hek', 'paraplu']);
+  });
+
+  it('laat een woord los zodra je er na de les op geoefend hebt', () => {
+    expect([...missedWords(words, { ...states, hek: typed('2026-12-30') }, lesson)].sort()).toEqual(['drempel', 'paraplu']);
+  });
+
+  it('redt zich bij een oudere les zonder opgezochte woorden', () => {
+    expect([...missedWords(words, states, { date: lesson.date, words: lesson.words })]).toEqual(['hek']);
+    expect(missedWords(words, states, { date: lesson.date, words: [] }).size).toBe(0);
   });
 });
