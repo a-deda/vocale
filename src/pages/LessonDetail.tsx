@@ -80,7 +80,7 @@ export default function LessonDetail() {
               {unclear > 0 && (
                 <p className="mt-2 max-w-[62ch] text-sm text-ink-weak">
                   {unclear === 1 ? 'Eén fout staat' : `${unclear} fouten staan`} hier niet bij: daar was het transcript te rommelig voor.
-                  Kies in Aiuto bij deze les Opnieuw analyseren, dan komen ze leesbaar terug.
+                  Wat je toen zei, lees je terug in Aiuto, bij deze les onder Transcript.
                 </p>
               )}
             </section>
@@ -163,7 +163,7 @@ export default function LessonDetail() {
               </ul>
               {missing.length > 0 && (
                 <p className="mt-2 max-w-[62ch] text-sm text-ink-weak">
-                  Een woord erbij? Kies het in Aiuto, boven aan deze les. Dan krijgt het meteen oefenzinnen.
+                  Een woord erbij? Kies het in Aiuto, bij deze les onder Woorden. Dan krijgt het meteen oefenzinnen.
                 </p>
               )}
             </section>

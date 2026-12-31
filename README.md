@@ -172,7 +172,7 @@ SELECT to_regclass('public.lessons') AS lessen,
 - `lessen` is leeg: Aiuto draait in een ander project. Vocale zegt dat op het scherm Lessen, en je kunt fouten daar met de hand invullen.
 - `lessen` is gevuld: de koppeling werkt.
 
-Van wat jij zei toont Vocale nooit het letterlijke transcript. Herhaalde woorden, stopwoordjes en afgebroken starts gaan eruit (`src/lib/grammar/tidy.ts`), en een fout wordt alleen een oefening als er één antwoord mogelijk is. Aiuto levert daarvoor per fout een schone zin, de vertaling en een nieuwe zin met dezelfde regel. Lessen die eerder ontleed zijn, missen die velden. Kies bij zo'n les in Aiuto **Opnieuw analyseren**.
+Van wat jij zei toont Vocale nooit het letterlijke transcript. Herhaalde woorden, stopwoordjes en afgebroken starts gaan eruit (`src/lib/grammar/tidy.ts`), en een fout wordt alleen een oefening als er één antwoord mogelijk is. Aiuto levert daarvoor per fout een schone zin, de vertaling en een nieuwe zin met dezelfde regel. Lessen die eerder ontleed zijn, missen die velden. Fouten daaruit die niet leesbaar te maken zijn, laat Vocale weg.
 
 > **Let op bij een oude Aiuto.** Die gebruikte ook de naam `review_logs`, met andere kolommen dan Vocale. De huidige versie bewaart haar beoordelingen in `card_reviews`, en dan zitten de twee elkaar niet in de weg. Staan er in `review_logs` kolommen als `rating` en `state_before`, dan is de tabel van zo'n oude versie: werk Aiuto eerst bij.
 
